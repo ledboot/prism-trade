@@ -1,0 +1,200 @@
+import { ExchangeId } from "./types";
+
+export const EXCHANGES: {
+  id: ExchangeId;
+  name: string;
+  short: string;
+  color: string;
+  bgClass: string;
+  needsPassphrase: boolean;
+}[] = [
+  {
+    id: "binance",
+    name: "Binance",
+    short: "BN",
+    color: "#F3BA2F",
+    bgClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    needsPassphrase: false,
+  },
+  {
+    id: "okx",
+    name: "OKX",
+    short: "OKX",
+    color: "#E2E8F0",
+    bgClass: "bg-slate-400/15 text-slate-200 border-slate-400/30",
+    needsPassphrase: true,
+  },
+  {
+    id: "upbit",
+    name: "Upbit",
+    short: "UP",
+    color: "#38BDF8",
+    bgClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    needsPassphrase: false,
+  },
+  {
+    id: "gate",
+    name: "Gate.io",
+    short: "GT",
+    color: "#818CF8",
+    bgClass: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    needsPassphrase: false,
+  },
+  {
+    id: "bybit",
+    name: "Bybit",
+    short: "BB",
+    color: "#FB923C",
+    bgClass: "bg-orange-500/15 text-orange-300 border-orange-500/30",
+    needsPassphrase: false,
+  },
+  {
+    id: "bitget",
+    name: "Bitget",
+    short: "BG",
+    color: "#2DD4BF",
+    bgClass: "bg-teal-500/15 text-teal-300 border-teal-500/30",
+    needsPassphrase: true,
+  },
+];
+
+export function getExchangeMeta(ex: string) {
+  const found = EXCHANGES.find((e) => e.id === ex?.toLowerCase());
+  return (
+    found || {
+      id: "binance" as ExchangeId,
+      name: ex?.toUpperCase() || "MULTI",
+      short: ex?.slice(0, 3).toUpperCase() || "CEX",
+      color: "#94A3B8",
+      bgClass: "bg-slate-700/40 text-slate-300 border-slate-600",
+      needsPassphrase: false,
+    }
+  );
+}
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("prism_token");
+}
+
+export function setToken(token: string) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("prism_token", token);
+}
+
+export function clearToken() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("prism_token");
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = getToken();
+  const headers = new Headers(options.headers || {});
+  if (!headers.has("Content-Type") && options.body) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`/api/v1${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (res.status === 401 && typeof window !== "undefined") {
+    if (!window.location.pathname.startsWith("/login")) {
+      clearToken();
+      window.location.href = "/login";
+    }
+    throw new Error("登录状态已失效，请重新登录");
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `请求失败 (${res.status})`);
+  }
+  return data as T;
+}
+
+export function formatUSD(val?: number | null, showSign = false): string {
+  const n = Number(val || 0);
+  const abs = Math.abs(n).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (n < 0) return `-$${abs}`;
+  if (showSign && n > 0) return `+$${abs}`;
+  return `$${abs}`;
+}
+
+export function formatPrice(val?: number | null): string {
+  const n = Number(val || 0);
+  if (Math.abs(n) >= 1000) {
+    return n.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+  if (Math.abs(n) >= 1) {
+    return n.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
+    });
+  }
+  return n.toLocaleString("en-US", {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 6,
+  });
+}
+
+export function formatPct(val?: number | null, showSign = true): string {
+  const n = Number(val || 0);
+  const s = n.toFixed(2) + "%";
+  if (showSign && n > 0) return `+${s}`;
+  return s;
+}
+
+export function formatDateTime(iso?: string | null): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+export function regimeLabel(regime: string): { text: string; cls: string } {
+  switch (regime) {
+    case "trending_up":
+      return {
+        text: "多头趋势",
+        cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+      };
+    case "trending_down":
+      return {
+        text: "空头趋势",
+        cls: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+      };
+    case "high_volatility":
+      return {
+        text: "高波动剧震",
+        cls: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+      };
+    default:
+      return {
+        text: "区间震荡",
+        cls: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+      };
+  }
+}

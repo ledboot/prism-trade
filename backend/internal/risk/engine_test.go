@@ -1,0 +1,72 @@
+package risk
+
+import (
+	"testing"
+
+	"github.com/prism-trade/backend/internal/models"
+)
+
+func TestPureCheckBlocksExcessivePositionAndDrawdown(t *testing.T) {
+	acc := models.TradingAccount{
+		ID:              "acc-1",
+		Exchange:        "binance",
+		MarketType:      "futures",
+		Status:          "active",
+		BalanceUSD:      10000,
+		AvailableMargin: 10000,
+		HighWaterMark:   10000,
+	}
+	rc := models.AccountRiskConfig{
+		MaxLeverage:          5.0,
+		MaxPositionPct:       20.0,
+		MaxPositionNotional:  5000.0,
+		MaxTotalExposurePct:  80.0,
+		MaxOpenPositions:     4,
+		DailyLossLimitPct:    5.0,
+		DailyLossLimitUSD:    500.0,
+		MaxDrawdownPct:       10.0,
+		DefaultStopLossPct:   2.0,
+		DefaultTakeProfitPct: 4.0,
+	}
+
+	// 1. Valid order with leverage clamping (8x -> 5x) and automatic SL/TP generation
+	okRes := PureCheck(acc, rc, models.OrderRequest{
+		Symbol:      "BTC/USDT",
+		Side:        "LONG",
+		Leverage:    8.0,
+		NotionalUSD: 4000.0,
+	}, 95000.0)
+	if !okRes.Approved {
+		t.Fatalf("expected order approved, got blocked: %s", okRes.Reason)
+	}
+	if okRes.AdjustedLeverage != 5.0 {
+		t.Fatalf("expected leverage clamped to 5.0, got %.1f", okRes.AdjustedLeverage)
+	}
+	if okRes.StopLoss <= 0 || okRes.TakeProfit <= 95000 {
+		t.Fatalf("expected auto SL/TP set properly, got SL=%.2f TP=%.2f", okRes.StopLoss, okRes.TakeProfit)
+	}
+
+	// 2. Exceeds MaxPositionNotional
+	bigRes := PureCheck(acc, rc, models.OrderRequest{
+		Symbol:      "BTC/USDT",
+		Side:        "LONG",
+		Leverage:    3.0,
+		NotionalUSD: 9000.0,
+	}, 95000.0)
+	if bigRes.Approved || bigRes.RuleCode != "MAX_POSITION_NOTIONAL" {
+		t.Fatalf("expected MAX_POSITION_NOTIONAL rejection, got %+v", bigRes)
+	}
+
+	// 3. Drawdown breach
+	accDD := acc
+	accDD.DrawdownPct = 11.5
+	ddRes := PureCheck(accDD, rc, models.OrderRequest{
+		Symbol:      "ETH/USDT",
+		Side:        "LONG",
+		Leverage:    2.0,
+		NotionalUSD: 1000.0,
+	}, 3200.0)
+	if ddRes.Approved || ddRes.RuleCode != "MAX_DRAWDOWN_BREACH" {
+		t.Fatalf("expected MAX_DRAWDOWN_BREACH, got %+v", ddRes)
+	}
+}

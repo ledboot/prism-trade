@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: prism-trade-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prism}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prism_quant_secret_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-prism_trade}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - prism_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prism} -d ${POSTGRES_DB:-prism_trade}"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    networks:
+      - prism-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: prism-trade-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BACKEND_PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-prism}:${POSTGRES_PASSWORD:-prism_quant_secret_2026}@postgres:5432/${POSTGRES_DB:-prism_trade}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-prism-trade-jwt-signing-secret-change-in-production-2026}
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:-prism-trade-aes256-master-vault-key-2026}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-prism2026!}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@prismtrade.io}
+      MARKET_TICK_INTERVAL_SEC: ${MARKET_TICK_INTERVAL_SEC:-8}
+      STRATEGY_DECISION_INTERVAL_SEC: ${STRATEGY_DECISION_INTERVAL_SEC:-45}
+      REPLAY_LEARNING_INTERVAL_SEC: ${REPLAY_LEARNING_INTERVAL_SEC:-90}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      DEFAULT_AI_PROVIDER: ${DEFAULT_AI_PROVIDER:-ensemble}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    networks:
+      - prism-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: prism-trade-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      BACKEND_INTERNAL_URL: http://backend:8080
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks:
+      - prism-net
+
+volumes:
+  prism_pg_data:
+
+networks:
+  prism-net:
+    driver: bridge
