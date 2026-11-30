@@ -31,3 +31,4 @@ coverage.html
 # Logs & data volumes
 *.log
 postgres_data/
+*.tsbuildinfo
