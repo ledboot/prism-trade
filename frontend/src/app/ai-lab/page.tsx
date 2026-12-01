@@ -172,6 +172,26 @@ export default function AILabPage() {
     }
   };
 
+  const handleSetDefaultProvider = async (p: AIProvider, nextModel?: string) => {
+    try {
+      await apiFetch("/ai/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          ...p,
+          model_name: nextModel || p.model_name,
+          is_default: true,
+          enabled: true,
+        }),
+      });
+      setBanner(
+        `已切换默认 AI 引擎为：${p.name} (${nextModel || p.model_name})`
+      );
+      loadAll();
+    } catch (err) {
+      alert((err as Error).message);
+    }
+  };
+
   const handleTestProvider = async (id: string) => {
     try {
       const res = await apiFetch<{ ok: boolean; message: string }>(
@@ -632,14 +652,50 @@ export default function AILabPage() {
                       Model: {p.model_name} · Temp: {p.temperature}
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleTestProvider(p.id)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-300"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    测试连通性
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {!p.is_default && (
+                      <button
+                        onClick={() => handleSetDefaultProvider(p)}
+                        className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-cyan-300 hover:bg-cyan-500/20"
+                      >
+                        设为默认
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleTestProvider(p.id)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-300"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      测试连通性
+                    </button>
+                  </div>
                 </div>
+
+                {p.base_url?.includes(":8090") && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-slate-400">
+                      Antigravity 模型秒切:
+                    </span>
+                    {[
+                      "gemini-4-hydrogen-low",
+                      "gemini-4-carbon-high",
+                      "gemini-4-neon-high",
+                      "claude-sonnet-5-5-high",
+                    ].map((m) => (
+                      <button
+                        key={m}
+                        onClick={() => handleSetDefaultProvider(p, m)}
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                          p.model_name === m
+                            ? "border-cyan-500 bg-cyan-500/20 text-cyan-300"
+                            : "border-slate-700 bg-slate-800 text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="mt-3 rounded-xl bg-slate-900/70 p-3 text-[11px] text-slate-400">
                   <div>Endpoint: {p.base_url || "内置本地推理"}</div>
@@ -795,9 +851,9 @@ export default function AILabPage() {
                           model_name: "gpt-4o-mini",
                         },
                         custom: {
-                          name: "本地 Ollama / vLLM 模型",
-                          base_url: "http://host.docker.internal:11434/v1",
-                          model_name: "qwen2.5:14b",
+                          name: "Antigravity 本机订阅额度桥接 (agy CLI)",
+                          base_url: "http://host.docker.internal:8090/v1",
+                          model_name: "gemini-4-hydrogen-low",
                         },
                       };
                       const p = presets[pt];
@@ -805,6 +861,9 @@ export default function AILabPage() {
                         ...provForm,
                         provider_type: pt,
                         ...(p ? p : {}),
+                        ...(pt === "custom"
+                          ? { api_key: "prism-agy-local-bridge-2026" }
+                          : {}),
                       });
                     }}
                     className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
@@ -812,8 +871,8 @@ export default function AILabPage() {
                     <option value="openai">OpenAI 兼容接口</option>
                     <option value="deepseek">DeepSeek</option>
                     <option value="anthropic">Anthropic Claude</option>
-                    <option value="gemini">Google Gemini</option>
-                    <option value="custom">本地 Ollama / vLLM</option>
+                    <option value="gemini">Google Gemini (API Key)</option>
+                    <option value="custom">Antigravity 订阅额度 / 本地端点</option>
                   </select>
                 </div>
                 <div>
