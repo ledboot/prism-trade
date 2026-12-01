@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -21,6 +21,8 @@ import {
   Menu,
   Search,
   ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import {
   apiFetch,
@@ -33,12 +35,18 @@ import {
 import { Ticker, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ExchangeLogo } from "@/components/ExchangeLogo";
 import { PrismCommandPalette } from "@/components/prism-command-palette";
 import { HoldToConfirmButton } from "@/components/spectrumui/hold-to-confirm";
 import { KbdCombo } from "@/components/spectrumui/kbd-key";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   Sheet,
   SheetContent,
@@ -72,6 +80,8 @@ const NAV_ITEMS = [
   },
 ];
 
+const SIDEBAR_STORAGE_KEY = "prism_sidebar_collapsed";
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -79,21 +89,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [tickers, setTickers] = useState<Ticker[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [killing, setKilling] = useState(false);
 
   const isLoginPage = pathname === "/login";
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setCollapsed(true);
+      }
+    } catch {}
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((v) => !v);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        e.preventDefault();
+        toggleSidebar();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [toggleSidebar]);
 
   useEffect(() => {
     if (isLoginPage) return;
@@ -175,35 +211,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   };
 
-  const renderSidebarContent = (onNavigate?: () => void) => (
+  const renderSidebarContent = (
+    isCollapsed: boolean,
+    onNavigate?: () => void
+  ) => (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
+      <div
+        className={cn(
+          "flex h-16 shrink-0 items-center border-b border-sidebar-border",
+          isCollapsed ? "justify-center px-2" : "justify-between px-4"
+        )}
+      >
         <Link
           href="/"
           onClick={onNavigate}
-          className="flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+          aria-label="Prism Trade 首页"
+          className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-foreground text-background shadow-xs">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground text-background shadow-xs">
             <BrainCircuit className="h-5 w-5" aria-hidden="true" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-foreground">
-              PRISM TRADE
-              <span className="rounded bg-muted px-1 py-0.2 font-mono text-[9px] font-medium text-muted-foreground">
-                v2.0
-              </span>
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 truncate text-sm font-bold tracking-tight text-foreground">
+                PRISM TRADE
+                <span className="rounded bg-muted px-1 py-0.2 font-mono text-[9px] font-medium text-muted-foreground">
+                  v2.0
+                </span>
+              </div>
+              <div className="truncate text-[11px] text-muted-foreground">
+                AI 量化与自学习中枢
+              </div>
             </div>
-            <div className="text-[11px] text-muted-foreground">
-              AI 量化与自学习中枢
-            </div>
-          </div>
+          )}
         </Link>
       </div>
 
       {/* Navigation Links */}
       <nav
         aria-label="主导航菜单"
-        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+        className={cn(
+          "flex-1 space-y-1 overflow-y-auto py-4",
+          isCollapsed ? "px-2" : "px-3"
+        )}
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -211,20 +261,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             item.href === "/"
               ? pathname === "/"
               : pathname.startsWith(item.href);
-          return (
+
+          const linkEl = (
             <Link
               key={item.href}
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
+              aria-label={isCollapsed ? `${item.label} (${item.sub})` : undefined}
               className={cn(
-                "group flex items-center justify-between rounded-xl px-3 py-2 text-[13px] transition-all",
+                "group flex items-center rounded-xl text-[13px] transition-all",
+                isCollapsed
+                  ? "mx-auto h-10 w-10 justify-center"
+                  : "justify-between px-3 py-2",
                 active
                   ? "bg-accent text-accent-foreground font-semibold shadow-2xs ring-1 ring-border"
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
               )}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={cn(
+                  "flex items-center",
+                  isCollapsed ? "justify-center" : "min-w-0 gap-2.5"
+                )}
+              >
                 <Icon
                   aria-hidden="true"
                   className={cn(
@@ -234,12 +294,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       : "text-muted-foreground group-hover:text-foreground"
                   )}
                 />
-                <span className="truncate">{item.label}</span>
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
               </div>
-              <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground/80">
-                {item.sub}
-              </span>
+              {!isCollapsed && (
+                <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground/80">
+                  {item.sub}
+                </span>
+              )}
             </Link>
+          );
+
+          if (!isCollapsed) return linkEl;
+
+          return (
+            <Tooltip key={item.href}>
+              <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8} className="text-xs">
+                <span className="font-medium">{item.label}</span>
+                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
+                  {item.sub}
+                </span>
+              </TooltipContent>
+            </Tooltip>
           );
         })}
       </nav>
@@ -248,9 +324,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Architectural Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border lg:block">
-        <div className="sticky top-0 h-screen">{renderSidebarContent()}</div>
+      {/* Desktop Collapsible Architectural Sidebar */}
+      <aside
+        className={cn(
+          "hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 ease-out lg:block",
+          collapsed ? "w-16" : "w-64"
+        )}
+      >
+        <div className="sticky top-0 h-screen overflow-hidden">
+          {renderSidebarContent(collapsed)}
+        </div>
       </aside>
 
       {/* Mobile Accessible Drawer via Spectrum UI Sheet */}
@@ -260,7 +343,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SheetTitle>Prism Trade 导航菜单</SheetTitle>
             <SheetDescription>切换量化管理后台功能模块</SheetDescription>
           </SheetHeader>
-          {renderSidebarContent(() => setMobileOpen(false))}
+          {renderSidebarContent(false, () => setMobileOpen(false))}
         </SheetContent>
       </Sheet>
 
@@ -274,16 +357,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Command Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md md:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* Mobile Drawer Trigger */}
             <Button
               variant="outline"
               size="icon"
-              className="h-9 w-9 shrink-0 lg:hidden"
+              className="h-8 w-8 shrink-0 lg:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label="打开导航侧边栏"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </Button>
+
+            {/* Desktop Collapse / Expand Sidebar Trigger */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="hidden h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground lg:inline-flex"
+                  onClick={toggleSidebar}
+                  aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
+                  aria-expanded={!collapsed}
+                >
+                  {collapsed ? (
+                    <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="text-xs">
+                {collapsed ? "展开侧边栏 (⌘B)" : "收起侧边栏 (⌘B)"}
+              </TooltipContent>
+            </Tooltip>
+
+            <Separator
+              orientation="vertical"
+              className="hidden h-4 lg:block"
+            />
 
             {/* Live High-Liquidity Ticker Strip */}
             <div className="hidden items-center gap-2 overflow-hidden xl:flex">
@@ -307,8 +419,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   return (
                     <div
                       key={`${tk.exchange}-${tk.symbol}`}
-                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 text-xs shadow-2xs"
+                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-1 text-xs shadow-2xs"
                     >
+                      <ExchangeLogo exchange={tk.exchange} size={15} />
                       <span
                         className="font-semibold"
                         style={{ color: shortColor }}

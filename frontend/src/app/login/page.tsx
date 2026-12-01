@@ -10,13 +10,13 @@ import {
   ArrowRight,
   AlertCircle,
 } from "lucide-react";
-import { setToken } from "@/lib/api";
+import { setToken, EXCHANGES } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ExchangeBadge } from "@/components/ExchangeBadge";
 import { BeamCard } from "@/components/spectrumui/beam-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function LoginPage() {
@@ -89,17 +89,9 @@ export default function LoginPage() {
           </div>
 
           <div className="mt-5 flex flex-wrap gap-1.5">
-            {["Binance", "OKX", "Upbit", "Gate.io", "Bybit", "Bitget"].map(
-              (cex) => (
-                <Badge
-                  key={cex}
-                  variant="secondary"
-                  className="font-mono text-[11px] font-medium"
-                >
-                  {cex}
-                </Badge>
-              )
-            )}
+            {EXCHANGES.map((cex) => (
+              <ExchangeBadge key={cex.id} exchange={cex.id} size="xs" />
+            ))}
           </div>
 
           {error && (

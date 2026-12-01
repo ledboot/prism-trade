@@ -38,6 +38,7 @@ import {
 import { IndicatorSnapshot, Kline, OverviewSummary, Ticker } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { ExchangeLogo } from "@/components/ExchangeLogo";
 import { BeamCard } from "@/components/spectrumui/beam-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -508,8 +509,9 @@ export default function OverviewPage() {
                     <TabsTrigger
                       key={ex.id}
                       value={ex.id}
-                      className="px-2.5 py-1 text-xs"
+                      className="gap-1.5 px-2.5 py-1 text-xs"
                     >
+                      <ExchangeLogo exchange={ex.id} size={13} />
                       {ex.name}
                     </TabsTrigger>
                   ))}

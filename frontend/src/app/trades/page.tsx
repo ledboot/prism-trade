@@ -13,6 +13,7 @@ import {
 import { Trade, TradingAccount } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { ExchangeLogo } from "@/components/ExchangeLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -154,7 +155,12 @@ export default function TradesPage() {
               全部交易所
             </TabsTrigger>
             {EXCHANGES.map((ex) => (
-              <TabsTrigger key={ex.id} value={ex.id} className="px-2.5 text-xs">
+              <TabsTrigger
+                key={ex.id}
+                value={ex.id}
+                className="gap-1.5 px-2.5 text-xs"
+              >
+                <ExchangeLogo exchange={ex.id} size={13} />
                 {ex.name}
               </TabsTrigger>
             ))}
