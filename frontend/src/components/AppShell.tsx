@@ -21,7 +21,6 @@ import {
   Menu,
   Search,
   ChevronDown,
-  Sparkles,
 } from "lucide-react";
 import {
   apiFetch,
@@ -82,7 +81,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [killing, setKilling] = useState(false);
-  const [syncPulse, setSyncPulse] = useState(false);
 
   const isLoginPage = pathname === "/login";
 
@@ -117,8 +115,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .then((list) => {
           if (!cancelled) {
             setTickers(list);
-            setSyncPulse(true);
-            setTimeout(() => setSyncPulse(false), 600);
           }
         })
         .catch(() => {});
@@ -204,32 +200,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
       </div>
 
-      {/* Connected CEX Matrix */}
-      <div className="border-b border-sidebar-border px-4 py-3">
-        <div className="mb-1.5 flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-          <span>6-CEX Liquidity Matrix</span>
-          <span className="font-mono text-emerald-600 dark:text-emerald-400">
-            Tier-1 Only
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {["Binance", "OKX", "Upbit", "Gate.io", "Bybit", "Bitget"].map(
-            (ex) => (
-              <span
-                key={ex}
-                className="rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-              >
-                {ex}
-              </span>
-            )
-          )}
-        </div>
-      </div>
-
       {/* Navigation Links */}
       <nav
         aria-label="主导航菜单"
-        className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3"
+        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -269,28 +243,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
-
-      {/* Engine Status Footer */}
-      <div className="border-t border-sidebar-border p-3.5">
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
-          <div className="flex items-center justify-between text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            <span className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "h-2 w-2 rounded-full bg-emerald-500 transition-transform duration-300",
-                  syncPulse && "scale-125"
-                )}
-              />
-              自学习与风控引擎在线
-            </span>
-            <Sparkles className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-            主流币高流动性白名单 · AI 多因子决策 · 仓位回放与参数自动演进
-          </p>
-        </div>
-      </div>
     </div>
   );
 
