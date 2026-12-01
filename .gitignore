@@ -32,3 +32,5 @@ coverage.html
 *.log
 postgres_data/
 *.tsbuildinfo
+__pycache__/
+*.pyc
