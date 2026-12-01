@@ -262,6 +262,48 @@ func NewEngine(store Store) *Engine {
 	return &Engine{store: store}
 }
 
+// CheckTickerLiquidity enforces high-liquidity execution guardrails (spread bps & 24h quote turnover).
+func CheckTickerLiquidity(acc models.TradingAccount, tk models.Ticker) (approved bool, ruleCode, reason string) {
+	if tk.LastPrice <= 0 {
+		return true, "", ""
+	}
+	if tk.AskPrice > 0 && tk.BidPrice > 0 && tk.AskPrice >= tk.BidPrice {
+		spreadBps := ((tk.AskPrice - tk.BidPrice) / tk.LastPrice) * 10000.0
+		if spreadBps > 15.0 {
+			return false, "LIQUIDITY_SPREAD_TOO_WIDE", fmt.Sprintf("标的 %s 当前盘口点差过宽 (%.2f bps > 15 bps)，流动性深度不足禁止开仓", tk.Symbol, spreadBps)
+		}
+	}
+	if tk.Source == "live" && acc.Exchange != "upbit" && tk.Volume24h > 0 && tk.Volume24h < 5000000 {
+		return false, "LOW_24H_LIQUIDITY", fmt.Sprintf("标的 %s 24h成交额 ($%.0f) 低于高流动性准入门槛 ($5,000,000)", tk.Symbol, tk.Volume24h)
+	}
+	return true, "", ""
+}
+
+func (e *Engine) ValidateOrderWithTicker(ctx context.Context, req models.OrderRequest, tk models.Ticker) (*ValidationResult, *models.TradingAccount, error) {
+	acc, err := e.store.GetAccount(ctx, req.AccountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if liqOK, ruleCode, liqReason := CheckTickerLiquidity(*acc, tk); !liqOK {
+		_, _ = e.store.CreateRiskEvent(ctx, models.RiskEvent{
+			AccountID:   acc.ID,
+			Exchange:    acc.Exchange,
+			Symbol:      req.Symbol,
+			RuleCode:    ruleCode,
+			Severity:    "warning",
+			ActionTaken: "order_blocked",
+			Message:     liqReason,
+			Details: map[string]any{
+				"volume_24h": tk.Volume24h,
+				"bid_price":  tk.BidPrice,
+				"ask_price":  tk.AskPrice,
+			},
+		})
+		return &ValidationResult{Approved: false, RuleCode: ruleCode, Reason: liqReason}, acc, nil
+	}
+	return e.ValidateOrder(ctx, req, tk.LastPrice)
+}
+
 func (e *Engine) ValidateOrder(ctx context.Context, req models.OrderRequest, refPrice float64) (*ValidationResult, *models.TradingAccount, error) {
 	acc, err := e.store.GetAccount(ctx, req.AccountID)
 	if err != nil {

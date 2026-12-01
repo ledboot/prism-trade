@@ -13,22 +13,19 @@ import (
 	"github.com/prism-trade/backend/internal/models"
 )
 
+// DefaultTrackedSymbols strictly includes Tier-1 high-liquidity major crypto assets.
 var DefaultTrackedSymbols = []string{
 	"BTC/USDT",
 	"ETH/USDT",
 	"SOL/USDT",
 	"BNB/USDT",
-	"XRP/USDT",
-	"DOGE/USDT",
 }
 
 var baselinePrices = map[string]float64{
-	"BTC/USDT":  58920.0,
-	"ETH/USDT":  1636.0,
-	"SOL/USDT":  70.95,
-	"BNB/USDT":  595.0,
-	"XRP/USDT":  1.38,
-	"DOGE/USDT": 0.142,
+	"BTC/USDT": 59420.0,
+	"ETH/USDT": 1660.0,
+	"SOL/USDT": 72.20,
+	"BNB/USDT": 554.0,
 }
 
 var exchangeBasisBps = map[string]float64{
@@ -136,12 +133,12 @@ func (m *Manager) RefreshMarketData(ctx context.Context) {
 		sym string
 	}
 	jobs := []fetchJob{
-		{"binance", "BTC/USDT"}, {"binance", "ETH/USDT"}, {"binance", "SOL/USDT"}, {"binance", "BNB/USDT"}, {"binance", "XRP/USDT"}, {"binance", "DOGE/USDT"},
-		{"okx", "BTC/USDT"}, {"okx", "ETH/USDT"}, {"okx", "SOL/USDT"}, {"okx", "XRP/USDT"}, {"okx", "DOGE/USDT"},
+		{"binance", "BTC/USDT"}, {"binance", "ETH/USDT"}, {"binance", "SOL/USDT"}, {"binance", "BNB/USDT"},
+		{"okx", "BTC/USDT"}, {"okx", "ETH/USDT"}, {"okx", "SOL/USDT"}, {"okx", "BNB/USDT"},
 		{"upbit", "BTC/USDT"}, {"upbit", "ETH/USDT"},
-		{"gate", "BTC/USDT"}, {"gate", "ETH/USDT"}, {"gate", "SOL/USDT"}, {"gate", "BNB/USDT"}, {"gate", "DOGE/USDT"},
-		{"bybit", "BTC/USDT"}, {"bybit", "ETH/USDT"}, {"bybit", "SOL/USDT"},
-		{"bitget", "BTC/USDT"}, {"bitget", "ETH/USDT"}, {"bitget", "BNB/USDT"},
+		{"gate", "BTC/USDT"}, {"gate", "ETH/USDT"}, {"gate", "SOL/USDT"}, {"gate", "BNB/USDT"},
+		{"bybit", "BTC/USDT"}, {"bybit", "ETH/USDT"}, {"bybit", "SOL/USDT"}, {"bybit", "BNB/USDT"},
+		{"bitget", "BTC/USDT"}, {"bitget", "ETH/USDT"}, {"bitget", "SOL/USDT"}, {"bitget", "BNB/USDT"},
 	}
 
 	var wg sync.WaitGroup

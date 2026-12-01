@@ -208,14 +208,18 @@ func (r *Repository) CreateAccount(ctx context.Context, in models.TradingAccount
 	}
 
 	maxLev := 5.0
+	defaultWhitelist := `["BTC/USDT","ETH/USDT","SOL/USDT","BNB/USDT"]`
 	if in.MarketType == "spot" || in.Exchange == "upbit" {
 		maxLev = 1.0
+		if in.Exchange == "upbit" {
+			defaultWhitelist = `["BTC/USDT","ETH/USDT"]`
+		}
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO account_risk_configs (account_id, max_leverage, max_position_notional, daily_loss_limit_usd)
-		VALUES ($1::uuid, $2, $3, $4)
+		INSERT INTO account_risk_configs (account_id, max_leverage, max_position_notional, daily_loss_limit_usd, allowed_symbols)
+		VALUES ($1::uuid, $2, $3, $4, $5::jsonb)
 		ON CONFLICT (account_id) DO NOTHING
-	`, id, maxLev, in.InitialCapital*0.35, in.InitialCapital*0.05)
+	`, id, maxLev, in.InitialCapital*0.35, in.InitialCapital*0.05, defaultWhitelist)
 	if err != nil {
 		return nil, err
 	}

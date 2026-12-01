@@ -269,9 +269,11 @@ func (s *Server) handleMarketKlines(w http.ResponseWriter, r *http.Request) {
 	}
 	klines := s.Coordinator.ExchangeMgr.GetKlines(ex, sym)
 	snap := indicators.Compute(klines)
+	tk := s.Coordinator.ExchangeMgr.GetTicker(ex, sym)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"exchange":   ex,
 		"symbol":     sym,
+		"ticker":     tk,
 		"klines":     klines,
 		"indicators": snap,
 	})

@@ -33,17 +33,10 @@ import {
   formatUSD,
   regimeLabel,
 } from "@/lib/api";
-import { IndicatorSnapshot, Kline, OverviewSummary } from "@/lib/types";
+import { IndicatorSnapshot, Kline, OverviewSummary, Ticker } from "@/lib/types";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
 
-const SYMBOLS = [
-  "BTC/USDT",
-  "ETH/USDT",
-  "SOL/USDT",
-  "BNB/USDT",
-  "XRP/USDT",
-  "DOGE/USDT",
-];
+const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
 export default function OverviewPage() {
   const [data, setData] = useState<OverviewSummary | null>(null);
@@ -51,6 +44,7 @@ export default function OverviewPage() {
   const [selectedEx, setSelectedEx] = useState("binance");
   const [selectedSym, setSelectedSym] = useState("BTC/USDT");
   const [klineData, setKlineData] = useState<{
+    ticker?: Ticker;
     klines: Kline[];
     indicators: IndicatorSnapshot;
   } | null>(null);
@@ -469,6 +463,27 @@ export default function OverviewPage() {
                     <div className="mt-0.5 font-mono text-xs text-amber-300">
                       {klineData.indicators.atr_pct}% /{" "}
                       {klineData.indicators.bb_width_pct}%
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-2.5">
+                    <div className="text-slate-500">24h 流动性成交额</div>
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-emerald-300">
+                      {klineData.ticker?.volume_24h
+                        ? `$${(klineData.ticker.volume_24h / 1_000_000).toFixed(1)}M`
+                        : "-"}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-2.5">
+                    <div className="text-slate-500">盘口买卖点差</div>
+                    <div className="mt-0.5 font-mono text-xs text-cyan-300">
+                      {klineData.ticker && klineData.ticker.last_price > 0
+                        ? `${(
+                            ((klineData.ticker.ask_price -
+                              klineData.ticker.bid_price) /
+                              klineData.ticker.last_price) *
+                            10000
+                          ).toFixed(2)} bps`
+                        : "-"}
                     </div>
                   </div>
                 </div>

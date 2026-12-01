@@ -16,6 +16,7 @@ export default function RiskPage() {
   const [configs, setConfigs] = useState<AccountRiskConfig[]>([]);
   const [events, setEvents] = useState<RiskEvent[]>([]);
   const [editing, setEditing] = useState<AccountRiskConfig | null>(null);
+  const [allowedInput, setAllowedInput] = useState("");
   const [blockedInput, setBlockedInput] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -39,6 +40,10 @@ export default function RiskPage() {
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    const allowed = allowedInput
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
     const blocked = blockedInput
       .split(",")
       .map((s) => s.trim().toUpperCase())
@@ -48,6 +53,7 @@ export default function RiskPage() {
         method: "PUT",
         body: JSON.stringify({
           ...editing,
+          allowed_symbols: allowed,
           blocked_symbols: blocked,
         }),
       });
@@ -222,10 +228,20 @@ export default function RiskPage() {
                 </div>
               </div>
 
+              <div className="mt-3 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-[11px]">
+                <span className="text-slate-400">高流动性白名单: </span>
+                <span className="font-mono text-cyan-300">
+                  {(rc.allowed_symbols || []).length > 0
+                    ? rc.allowed_symbols.join(", ")
+                    : "全部主流标的"}
+                </span>
+              </div>
+
               <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
                 <button
                   onClick={() => {
                     setEditing(rc);
+                    setAllowedInput((rc.allowed_symbols || []).join(", "));
                     setBlockedInput((rc.blocked_symbols || []).join(", "));
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
@@ -505,6 +521,19 @@ export default function RiskPage() {
                     className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-cyan-300">
+                  高流动性允许交易白名单（逗号分隔，仅允许白名单内币种开仓）
+                </label>
+                <input
+                  type="text"
+                  value={allowedInput}
+                  onChange={(e) => setAllowedInput(e.target.value)}
+                  placeholder="BTC/USDT, ETH/USDT, SOL/USDT, BNB/USDT"
+                  className="w-full rounded-xl border border-cyan-500/40 bg-slate-900 px-3 py-2 font-mono text-white"
+                />
               </div>
 
               <div>

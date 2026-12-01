@@ -62,8 +62,8 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 		req.Side = "LONG"
 	}
 
-	refPrice := c.ExchangeMgr.GetPrice(acc.Exchange, req.Symbol)
-	val, _, err := c.RiskEngine.ValidateOrder(ctx, req, refPrice)
+	tk := c.ExchangeMgr.GetTicker(acc.Exchange, req.Symbol)
+	val, _, err := c.RiskEngine.ValidateOrderWithTicker(ctx, req, tk)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -283,7 +283,7 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 	switch dec.Action {
 	case "LONG", "SHORT":
 		notional := (acc.EquityUSD * (dec.SuggestedSizePct / 100.0)) * dec.SuggestedLeverage
-		val, _, _ := c.RiskEngine.ValidateOrder(ctx, models.OrderRequest{
+		val, _, _ := c.RiskEngine.ValidateOrderWithTicker(ctx, models.OrderRequest{
 			AccountID:   acc.ID,
 			StrategyID:  &strat.ID,
 			Symbol:      symbol,
@@ -292,7 +292,7 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 			NotionalUSD: notional,
 			StopLoss:    dec.StopLoss,
 			TakeProfit:  dec.TakeProfit,
-		}, indSnap.LastPrice)
+		}, tk)
 
 		if val != nil && !val.Approved {
 			dec.RiskApproved = false

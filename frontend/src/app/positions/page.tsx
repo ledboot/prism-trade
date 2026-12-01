@@ -19,14 +19,7 @@ import {
 import { Position, TradingAccount } from "@/lib/types";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
 
-const ORDER_SYMBOLS = [
-  "BTC/USDT",
-  "ETH/USDT",
-  "SOL/USDT",
-  "BNB/USDT",
-  "XRP/USDT",
-  "DOGE/USDT",
-];
+const ORDER_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
 export default function PositionsPage() {
   const [positions, setPositions] = useState<Position[]>([]);

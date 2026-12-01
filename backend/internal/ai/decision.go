@@ -211,14 +211,26 @@ func (c *LLMClient) GenerateDecision(ctx context.Context, in DecisionInput) mode
 		targetLev = 1.0
 	}
 
+	spreadBps := 0.0
+	if in.Ticker.LastPrice > 0 && in.Ticker.AskPrice >= in.Ticker.BidPrice && in.Ticker.BidPrice > 0 {
+		spreadBps = math.Round(((in.Ticker.AskPrice-in.Ticker.BidPrice)/in.Ticker.LastPrice)*10000*100) / 100
+	}
+	if spreadBps > 5.0 {
+		sizePct = math.Round(sizePct*0.75*100) / 100
+		signals = append(signals, fmt.Sprintf("点差保护 (%.1fbps): 自动缩减单笔仓位防止滑点", spreadBps))
+	}
+	indMap := ind.ToMap()
+	indMap["volume_24h_usd"] = in.Ticker.Volume24h
+	indMap["spread_bps"] = spreadBps
+
 	memSummary := "暂无匹配的自我学习记忆规则"
 	if len(memNotes) > 0 {
 		memSummary = fmt.Sprintf("已融合 %d 条自学习经验规则（%s）", len(memNotes), strings.Join(memNotes, "；"))
 	}
 
 	reasoning := fmt.Sprintf(
-		"【市场状态: %s】%s 当前价 %.4f，EMA9/21/50=(%.2f/%.2f/%.2f)，RSI14=%.1f，MACD柱=%.4f，ATR波动率=%.2f%%。多头因子得分 %.2f vs 空头因子得分 %.2f。%s。策略版本 v%d 置信度阈值 %.2f -> 最终决策 %s (置信度 %.2f)。",
-		ind.MarketRegime, in.Symbol, ind.LastPrice, ind.EMA9, ind.EMA21, ind.EMA50, ind.RSI14, ind.MACDHist, ind.ATRPct,
+		"【高流动性标的 · 市场状态: %s】%s 当前价 %.4f（24h成交额 $%.0f，点差 %.2fbps），EMA9/21/50=(%.2f/%.2f/%.2f)，RSI14=%.1f，MACD柱=%.4f，ATR波动率=%.2f%%。多头因子得分 %.2f vs 空头因子得分 %.2f。%s。策略版本 v%d 置信度阈值 %.2f -> 最终决策 %s (置信度 %.2f)。",
+		ind.MarketRegime, in.Symbol, ind.LastPrice, in.Ticker.Volume24h, spreadBps, ind.EMA9, ind.EMA21, ind.EMA50, ind.RSI14, ind.MACDHist, ind.ATRPct,
 		bullScore, bearScore, memSummary, in.Strategy.CurrentVersion, minConf, action, rawConf,
 	)
 
@@ -240,7 +252,7 @@ func (c *LLMClient) GenerateDecision(ctx context.Context, in DecisionInput) mode
 		ReferencePrice:    ind.LastPrice,
 		StopLoss:          sl,
 		TakeProfit:        tp,
-		Indicators:        ind.ToMap(),
+		Indicators:        indMap,
 		Reasoning:         reasoning,
 		Signals:           signals,
 		AppliedMemoryIDs:  appliedMemIDs,

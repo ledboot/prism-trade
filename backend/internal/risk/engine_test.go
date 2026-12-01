@@ -69,4 +69,30 @@ func TestPureCheckBlocksExcessivePositionAndDrawdown(t *testing.T) {
 	if ddRes.Approved || ddRes.RuleCode != "MAX_DRAWDOWN_BREACH" {
 		t.Fatalf("expected MAX_DRAWDOWN_BREACH, got %+v", ddRes)
 	}
+
+	// 4. Liquidity whitelist & 24h volume / spread checks
+	rcWhitelist := rc
+	rcWhitelist.AllowedSymbols = []string{"BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"}
+	blockedAlt := PureCheck(acc, rcWhitelist, models.OrderRequest{
+		Symbol:      "SHIB/USDT",
+		Side:        "LONG",
+		Leverage:    2.0,
+		NotionalUSD: 1000.0,
+	}, 0.00002)
+	if blockedAlt.Approved || blockedAlt.RuleCode != "SYMBOL_NOT_WHITELISTED" {
+		t.Fatalf("expected low-liquidity non-whitelisted symbol rejected, got %+v", blockedAlt)
+	}
+
+	liqOK, code, _ := CheckTickerLiquidity(acc, models.Ticker{
+		Exchange:  "binance",
+		Symbol:    "ILLIQ/USDT",
+		LastPrice: 1.0,
+		BidPrice:  0.995,
+		AskPrice:  1.005, // 100 bps spread
+		Volume24h: 200000,
+		Source:    "live",
+	})
+	if liqOK || code != "LIQUIDITY_SPREAD_TOO_WIDE" {
+		t.Fatalf("expected wide spread rejected, got ok=%v code=%s", liqOK, code)
+	}
 }

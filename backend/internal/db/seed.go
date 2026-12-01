@@ -227,9 +227,9 @@ func (r *Repository) SeedInitialData(ctx context.Context, cfg *config.Config, pr
 
 	strat2, _ := r.CreateStrategy(ctx, models.Strategy{
 		Name:              "OKX 全天候AI自主多空策略",
-		Description:       "基于市场状态识别（趋势/震荡/高波动）的AI自主仓位决策与自动复盘进化。",
+		Description:       "基于市场状态识别（趋势/震荡/高波动）聚焦BTC/ETH/SOL高流动性标的的AI自主决策与自动复盘进化。",
 		AccountID:         accByEx["okx"].ID,
-		Symbols:           []string{"BTC/USDT", "ETH/USDT", "XRP/USDT"},
+		Symbols:           []string{"BTC/USDT", "ETH/USDT", "SOL/USDT"},
 		Timeframe:         "15m",
 		StrategyType:      "ai_autonomous",
 		AIEnabled:         true,
@@ -237,14 +237,14 @@ func (r *Repository) SeedInitialData(ctx context.Context, cfg *config.Config, pr
 		ReplayIntervalMin: 30,
 		AutoEvolve:        true,
 		Status:            "running",
-		SystemPrompt:      "根据市场波动率动态调整仓位百分比，不在极端超买超卖末端逆向扛单。",
+		SystemPrompt:      "仅交易高流动性深度主流币（BTC/ETH/SOL），根据波动率与盘口点差动态调整仓位。",
 	})
 
 	strat3, _ := r.CreateStrategy(ctx, models.Strategy{
 		Name:              "Bybit 动量突破+波动率过滤AI策略",
-		Description:       "捕捉高成交量突破行情，结合AI复盘优化移动止损参数。",
+		Description:       "捕捉BTC/ETH/SOL大成交量趋势突破行情，结合AI复盘优化移动止损参数。",
 		AccountID:         accByEx["bybit"].ID,
-		Symbols:           []string{"SOL/USDT", "BTC/USDT", "DOGE/USDT"},
+		Symbols:           []string{"BTC/USDT", "ETH/USDT", "SOL/USDT"},
 		Timeframe:         "15m",
 		StrategyType:      "breakout_momentum",
 		AIEnabled:         true,
@@ -500,7 +500,7 @@ func (r *Repository) SeedInitialData(ctx context.Context, cfg *config.Config, pr
 		{"binance", strat1, "BTC/USDT", "LONG", 3.5, 6500},
 		{"okx", strat2, "ETH/USDT", "LONG", 3.0, 5000},
 		{"bybit", strat3, "SOL/USDT", "LONG", 3.0, 4200},
-		{"gate", strat4, "DOGE/USDT", "SHORT", 2.0, 3200},
+		{"gate", strat4, "BTC/USDT", "SHORT", 2.0, 3200},
 		{"bitget", strat4, "BNB/USDT", "LONG", 3.0, 4500},
 	}
 
