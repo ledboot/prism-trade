@@ -35,10 +35,22 @@ import {
 } from "@/lib/api";
 import { IndicatorSnapshot, Kline, OverviewSummary, Ticker } from "@/lib/types";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { useTheme } from "@/components/ThemeProvider";
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"];
 
 export default function OverviewPage() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+  const gridStroke = isLight ? "#e2e8f0" : "#1e293b";
+  const tickColor = isLight ? "#475569" : "#64748b";
+  const tooltipStyle = {
+    backgroundColor: isLight ? "#ffffff" : "#0f172a",
+    borderColor: isLight ? "#cbd5e1" : "#334155",
+    color: isLight ? "#0f172a" : "#f8fafc",
+    borderRadius: "10px",
+    fontSize: "12px",
+  };
   const [data, setData] = useState<OverviewSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedEx, setSelectedEx] = useState("binance");
@@ -269,25 +281,20 @@ export default function OverviewPage() {
                     <stop offset="95%" stopColor="#06b6d4" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   dataKey="time"
-                  tick={{ fill: "#64748b", fontSize: 11 }}
+                  tick={{ fill: tickColor, fontSize: 11 }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={["auto", "auto"]}
-                  tick={{ fill: "#64748b", fontSize: 11 }}
+                  tick={{ fill: tickColor, fontSize: 11 }}
                   tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
                   tickLine={false}
                 />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={tooltipStyle}
                   formatter={(v: number) => [formatUSD(v), "组合净值"]}
                 />
                 <Area
@@ -404,25 +411,18 @@ export default function OverviewPage() {
           <div className="h-60 lg:col-span-8">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartKlines}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   dataKey="t"
-                  tick={{ fill: "#64748b", fontSize: 11 }}
+                  tick={{ fill: tickColor, fontSize: 11 }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={["auto", "auto"]}
-                  tick={{ fill: "#64748b", fontSize: 11 }}
+                  tick={{ fill: tickColor, fontSize: 11 }}
                   tickLine={false}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Line
                   type="monotone"
                   dataKey="close"

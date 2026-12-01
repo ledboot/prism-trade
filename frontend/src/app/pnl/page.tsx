@@ -14,8 +14,20 @@ import {
 import { apiFetch, formatPct, formatUSD, getExchangeMeta } from "@/lib/api";
 import { PnLAnalytics } from "@/lib/types";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function PnLPage() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+  const gridStroke = isLight ? "#e2e8f0" : "#1e293b";
+  const tickColor = isLight ? "#475569" : "#64748b";
+  const tooltipStyle = {
+    backgroundColor: isLight ? "#ffffff" : "#0f172a",
+    borderColor: isLight ? "#cbd5e1" : "#334155",
+    color: isLight ? "#0f172a" : "#f8fafc",
+    borderRadius: "8px",
+    fontSize: "12px",
+  };
   const [data, setData] = useState<PnLAnalytics | null>(null);
 
   useEffect(() => {
@@ -111,19 +123,14 @@ export default function PnLPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.daily_pnl}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   dataKey="date"
-                  tick={{ fill: "#64748b", fontSize: 11 }}
+                  tick={{ fill: tickColor, fontSize: 11 }}
                 />
-                <YAxis tick={{ fill: "#64748b", fontSize: 11 }} />
+                <YAxis tick={{ fill: tickColor, fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={tooltipStyle}
                   formatter={(v: number) => [formatUSD(v, true), "当日已实现盈亏"]}
                 />
                 <Bar dataKey="realized_pnl" radius={[4, 4, 0, 0]}>
@@ -146,19 +153,14 @@ export default function PnLPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={exChart}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: "#94a3b8", fontSize: 12 }}
+                  tick={{ fill: tickColor, fontSize: 12 }}
                 />
-                <YAxis tick={{ fill: "#64748b", fontSize: 11 }} />
+                <YAxis tick={{ fill: tickColor, fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={tooltipStyle}
                   formatter={(v: number) => [formatUSD(v, true), "总盈亏"]}
                 />
                 <Bar dataKey="net" radius={[6, 6, 0, 0]}>

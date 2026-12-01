@@ -18,6 +18,8 @@ import {
   Activity,
   Menu,
   X,
+  Sun,
+  Moon,
 } from "lucide-react";
 import {
   apiFetch,
@@ -28,6 +30,7 @@ import {
   getToken,
 } from "@/lib/api";
 import { Ticker, User } from "@/lib/types";
+import { useTheme } from "./ThemeProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "整体概览", sub: "Overview", icon: LayoutDashboard },
@@ -44,6 +47,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState<User | null>(null);
   const [tickers, setTickers] = useState<Ticker[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -260,7 +264,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     >
                       <span
                         className="font-semibold"
-                        style={{ color: meta.color }}
+                        style={{
+                          color:
+                            theme === "light" && meta.id === "okx"
+                              ? "#334155"
+                              : theme === "light" && meta.id === "binance"
+                              ? "#d97706"
+                              : meta.color,
+                        }}
                       >
                         {meta.short}
                       </span>
@@ -282,7 +293,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+              title={theme === "dark" ? "切换为浅色模式 (Light)" : "切换为深色模式 (Dark)"}
+            >
+              {theme === "dark" ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden md:inline">浅色</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-indigo-400" />
+                  <span className="hidden md:inline">深色</span>
+                </>
+              )}
+            </button>
+
             <button
               onClick={handleGlobalKill}
               disabled={killing}

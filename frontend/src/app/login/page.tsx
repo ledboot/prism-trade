@@ -2,11 +2,13 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BrainCircuit, Lock, ShieldCheck, ArrowRight } from "lucide-react";
+import { BrainCircuit, Lock, ShieldCheck, ArrowRight, Sun, Moon } from "lucide-react";
 import { setToken } from "@/lib/api";
+import { useTheme } from "@/components/ThemeProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("prism2026!");
   const [loading, setLoading] = useState(false);
@@ -37,6 +39,23 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050912] p-4">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="absolute right-5 top-5 z-20 inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+      >
+        {theme === "dark" ? (
+          <>
+            <Sun className="h-3.5 w-3.5 text-amber-400" />
+            浅色模式
+          </>
+        ) : (
+          <>
+            <Moon className="h-3.5 w-3.5 text-indigo-400" />
+            深色模式
+          </>
+        )}
+      </button>
       <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-cyan-500/15 blur-3xl" />
       <div className="pointer-events-none absolute bottom-0 right-10 h-80 w-80 rounded-full bg-indigo-600/15 blur-3xl" />
 
