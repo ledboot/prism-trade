@@ -775,9 +775,9 @@ export default function AILabPage() {
                       const pt = e.target.value;
                       const presets: Record<string, { name: string; base_url: string; model_name: string }> = {
                         gemini: {
-                          name: "Google Gemini 量化推理模型",
+                          name: "Google Gemini 4 量化推理模型",
                           base_url: "https://generativelanguage.googleapis.com/v1beta",
-                          model_name: "gemini-2.5-flash",
+                          model_name: "gemini-4-hydrogen",
                         },
                         deepseek: {
                           name: "DeepSeek 量化推理模型",
@@ -827,6 +827,31 @@ export default function AILabPage() {
                     className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-white"
                     required
                   />
+                  {provForm.provider_type === "gemini" && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {[
+                        "gemini-4-hydrogen",
+                        "gemini-4-carbon",
+                        "gemini-4-neon",
+                        "gemini-3.8-flash",
+                      ].map((m) => (
+                        <button
+                          type="button"
+                          key={m}
+                          onClick={() =>
+                            setProvForm({ ...provForm, model_name: m })
+                          }
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                            provForm.model_name === m
+                              ? "border-cyan-500 bg-cyan-500/20 text-cyan-300"
+                              : "border-slate-700 bg-slate-800 text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               <div>

@@ -20,7 +20,7 @@ type LLMClient struct {
 
 func NewLLMClient() *LLMClient {
 	return &LLMClient{
-		httpClient: &http.Client{Timeout: 35 * time.Second},
+		httpClient: &http.Client{Timeout: 60 * time.Second},
 	}
 }
 
@@ -138,10 +138,15 @@ func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider,
 	modelName := strings.TrimPrefix(provider.ModelName, "models/")
 	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", baseURL, modelName, apiKey)
 	payload := map[string]any{
+		"systemInstruction": map[string]any{
+			"parts": []map[string]string{
+				{"text": systemPrompt},
+			},
+		},
 		"contents": []map[string]any{
 			{
 				"parts": []map[string]string{
-					{"text": systemPrompt + "\n\n" + userPrompt},
+					{"text": userPrompt},
 				},
 			},
 		},
@@ -161,7 +166,7 @@ func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider,
 		return "", err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 262144))
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("gemini HTTP %d: %s", resp.StatusCode, string(raw))
 	}
@@ -169,7 +174,8 @@ func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider,
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text string `json:"text"`
+					Text    string `json:"text"`
+					Thought bool   `json:"thought"`
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
@@ -177,7 +183,17 @@ func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider,
 	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
 		return "", errors.New("invalid gemini response")
 	}
-	return extractJSONObject(parsed.Candidates[0].Content.Parts[0].Text), nil
+	parts := parsed.Candidates[0].Content.Parts
+	var finalOut string
+	for _, pt := range parts {
+		if !pt.Thought && strings.TrimSpace(pt.Text) != "" {
+			finalOut = pt.Text
+		}
+	}
+	if finalOut == "" {
+		finalOut = parts[len(parts)-1].Text
+	}
+	return extractJSONObject(finalOut), nil
 }
 
 func (c *LLMClient) TestConnectivity(ctx context.Context, provider *models.AIProvider, apiKey string) (bool, string) {
