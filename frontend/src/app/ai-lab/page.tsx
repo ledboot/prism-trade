@@ -771,12 +771,42 @@ export default function AILabPage() {
                   <label className="mb-1 block text-slate-300">接口协议类型</label>
                   <select
                     value={provForm.provider_type}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const pt = e.target.value;
+                      const presets: Record<string, { name: string; base_url: string; model_name: string }> = {
+                        gemini: {
+                          name: "Google Gemini 量化推理模型",
+                          base_url: "https://generativelanguage.googleapis.com/v1beta",
+                          model_name: "gemini-2.5-flash",
+                        },
+                        deepseek: {
+                          name: "DeepSeek 量化推理模型",
+                          base_url: "https://api.deepseek.com/v1",
+                          model_name: "deepseek-chat",
+                        },
+                        anthropic: {
+                          name: "Anthropic Claude 量化推理模型",
+                          base_url: "https://api.anthropic.com",
+                          model_name: "claude-3-7-sonnet-latest",
+                        },
+                        openai: {
+                          name: "OpenAI 兼容推理模型",
+                          base_url: "https://api.openai.com/v1",
+                          model_name: "gpt-4o-mini",
+                        },
+                        custom: {
+                          name: "本地 Ollama / vLLM 模型",
+                          base_url: "http://host.docker.internal:11434/v1",
+                          model_name: "qwen2.5:14b",
+                        },
+                      };
+                      const p = presets[pt];
                       setProvForm({
                         ...provForm,
-                        provider_type: e.target.value,
-                      })
-                    }
+                        provider_type: pt,
+                        ...(p ? p : {}),
+                      });
+                    }}
                     className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                   >
                     <option value="openai">OpenAI 兼容接口</option>

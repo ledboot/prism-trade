@@ -20,7 +20,7 @@ type LLMClient struct {
 
 func NewLLMClient() *LLMClient {
 	return &LLMClient{
-		httpClient: &http.Client{Timeout: 18 * time.Second},
+		httpClient: &http.Client{Timeout: 35 * time.Second},
 	}
 }
 
@@ -132,10 +132,11 @@ func (c *LLMClient) callAnthropic(ctx context.Context, provider *models.AIProvid
 
 func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider, apiKey, systemPrompt, userPrompt string) (string, error) {
 	baseURL := strings.TrimRight(provider.BaseURL, "/")
-	if baseURL == "" {
+	if baseURL == "" || strings.Contains(baseURL, "openai.com") || strings.Contains(baseURL, "deepseek.com") || strings.Contains(baseURL, "anthropic.com") {
 		baseURL = "https://generativelanguage.googleapis.com/v1beta"
 	}
-	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", baseURL, provider.ModelName, apiKey)
+	modelName := strings.TrimPrefix(provider.ModelName, "models/")
+	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", baseURL, modelName, apiKey)
 	payload := map[string]any{
 		"contents": []map[string]any{
 			{
@@ -143,6 +144,10 @@ func (c *LLMClient) callGemini(ctx context.Context, provider *models.AIProvider,
 					{"text": systemPrompt + "\n\n" + userPrompt},
 				},
 			},
+		},
+		"generationConfig": map[string]any{
+			"temperature":      provider.Temperature,
+			"responseMimeType": "application/json",
 		},
 	}
 	bodyBytes, _ := json.Marshal(payload)
