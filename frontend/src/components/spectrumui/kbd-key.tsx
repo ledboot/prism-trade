@@ -262,7 +262,7 @@ export function KbdKey({
       onKeyUp={(event) => {
         if (event.key === "Enter" || event.key === " ") release()
       }}
-      className="inline-flex rounded-md focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-neutral-950 dark:focus-visible:ring-neutral-300"
+      className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
     >
       {cap}
     </button>

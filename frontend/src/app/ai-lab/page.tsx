@@ -824,8 +824,8 @@ export default function AILabPage() {
               手动录入经实战总结的市场状态约束，AI 决策时将自动检索匹配并注入上下文。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateMemory} className="space-y-3.5 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleCreateMemory} className="space-y-4.5 text-xs">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="mem-cat">规则分类</Label>
                 <Select
@@ -933,8 +933,8 @@ export default function AILabPage() {
               支持 Google Gemini 4、Antigravity 本机订阅额度桥接、OpenAI、DeepSeek 与 Claude。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveProvider} className="space-y-3.5 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleSaveProvider} className="space-y-4.5 text-xs">
+            <div>
               <Label htmlFor="pv-name">配置名称</Label>
               <Input
                 id="pv-name"
@@ -946,8 +946,8 @@ export default function AILabPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="pv-type">接口协议类型</Label>
                 <Select
                   value={provForm.provider_type}

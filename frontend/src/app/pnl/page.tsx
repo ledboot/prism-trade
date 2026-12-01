@@ -16,6 +16,7 @@ import { apiFetch, formatPct, formatUSD, getExchangeMeta } from "@/lib/api";
 import { PnLAnalytics } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { NumberTicker } from "@/components/spectrumui/number-ticker";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -102,7 +103,12 @@ export default function PnLPage() {
                   : "text-rose-600 dark:text-rose-400"
               )}
             >
-              {formatUSD(data.net_pnl, true)}
+              <NumberTicker
+                value={data.net_pnl}
+                decimals={2}
+                prefix="$"
+                showPlusSign
+              />
             </div>
             <div className="mt-2 font-mono text-xs text-muted-foreground tabular-nums">
               已实现 {formatUSD(data.total_realized_pnl, true)} · 浮盈{" "}

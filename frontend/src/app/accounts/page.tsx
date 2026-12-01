@@ -444,8 +444,8 @@ export default function AccountsPage() {
               创建资金隔离席位并自动初始化高流动性币种风控参数。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateAccount} className="space-y-4 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleCreateAccount} className="space-y-5 text-xs">
+            <div>
               <Label htmlFor="acc-name">账户名称</Label>
               <Input
                 id="acc-name"
@@ -458,8 +458,8 @@ export default function AccountsPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="acc-exchange">选择交易所</Label>
                 <Select
                   value={accForm.exchange}
@@ -484,7 +484,7 @@ export default function AccountsPage() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
+              <div>
                 <Label htmlFor="acc-market">账户市场类型</Label>
                 <Select
                   value={accForm.market_type}
@@ -510,8 +510,8 @@ export default function AccountsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="acc-mode">执行模式</Label>
                 <Select
                   value={accForm.mode}
@@ -534,7 +534,7 @@ export default function AccountsPage() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
+              <div>
                 <Label htmlFor="acc-capital">初始资金规模 (USD)</Label>
                 <Input
                   id="acc-capital"
@@ -552,7 +552,7 @@ export default function AccountsPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div>
               <Label htmlFor="acc-notes">备注说明</Label>
               <Input
                 id="acc-notes"
@@ -564,7 +564,7 @@ export default function AccountsPage() {
               />
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -587,7 +587,7 @@ export default function AccountsPage() {
               为团队成员分配管理后台登录凭证与角色操作权限。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateUser} className="space-y-4 text-xs">
+          <form onSubmit={handleCreateUser} className="space-y-5 text-xs">
             <div className="space-y-1.5">
               <Label htmlFor="op-username">登录用户名</Label>
               <Input

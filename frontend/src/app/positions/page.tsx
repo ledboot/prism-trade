@@ -474,8 +474,8 @@ export default function PositionsPage() {
               仅开放主流高流动性币种。若未填写止损/止盈，风控引擎将依据账户默认比例自动挂出保护单。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmitOrder} className="space-y-4 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleSubmitOrder} className="space-y-5 text-xs">
+            <div>
               <Label htmlFor="order-account">选择交易账户</Label>
               <Select
                 value={orderForm.account_id}
@@ -495,8 +495,8 @@ export default function PositionsPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="order-symbol">高流动性标的</Label>
                 <Select
                   value={orderForm.symbol}
@@ -524,7 +524,7 @@ export default function PositionsPage() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
+              <div>
                 <Label>开仓方向</Label>
                 <div className="grid grid-cols-2 gap-2">
                   {["LONG", "SHORT"].map((side) => {
@@ -537,12 +537,12 @@ export default function PositionsPage() {
                         disabled={disabledShort}
                         onClick={() => setOrderForm({ ...orderForm, side })}
                         className={cn(
-                          "h-9 rounded-md border font-mono text-xs font-semibold transition-colors disabled:opacity-40",
+                          "h-10 rounded-xl border font-mono text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25 disabled:opacity-40",
                           orderForm.side === side
                             ? side === "LONG"
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-rose-600 bg-rose-600 text-white"
-                            : "border-input bg-background text-muted-foreground hover:bg-accent"
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                              : "border-rose-600 bg-rose-600 text-white shadow-xs"
+                            : "border-input bg-muted/25 text-muted-foreground hover:bg-accent hover:text-foreground"
                         )}
                       >
                         {side === "LONG" ? "做多 LONG" : "做空 SHORT"}
@@ -553,8 +553,8 @@ export default function PositionsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="order-notional">名义价值 (Notional USD)</Label>
                 <Input
                   id="order-notional"
@@ -571,7 +571,7 @@ export default function PositionsPage() {
                   required
                 />
               </div>
-              <div className="space-y-1.5">
+              <div>
                 <Label htmlFor="order-leverage">杠杆倍数 (x)</Label>
                 <Input
                   id="order-leverage"
@@ -592,8 +592,8 @@ export default function PositionsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="order-sl">
                   自定义止损价 (填 0 按风控生成)
                 </Label>
@@ -611,7 +611,7 @@ export default function PositionsPage() {
                   className="font-mono tabular-nums"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div>
                 <Label htmlFor="order-tp">
                   自定义止盈价 (填 0 按风控生成)
                 </Label>
@@ -631,7 +631,7 @@ export default function PositionsPage() {
               </div>
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -659,8 +659,8 @@ export default function PositionsPage() {
               实时更新该笔活跃头寸的止损触发价、目标止盈价及移动追踪止损回撤阈值。
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveProtection} className="space-y-4 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleSaveProtection} className="space-y-5 text-xs">
+            <div>
               <Label htmlFor="prot-sl">止损触发价 (SL)</Label>
               <Input
                 id="prot-sl"

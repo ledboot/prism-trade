@@ -456,8 +456,8 @@ export default function StrategiesPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleCreate} className="space-y-4.5 text-xs">
+            <div>
               <Label htmlFor="st-name">策略名称</Label>
               <Input
                 id="st-name"
@@ -487,7 +487,7 @@ export default function StrategiesPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="st-type">策略模型类型</Label>
                 <Select

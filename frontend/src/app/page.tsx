@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
 import { ExchangeLogo } from "@/components/ExchangeLogo";
 import { BeamCard } from "@/components/spectrumui/beam-card";
+import { NumberTicker } from "@/components/spectrumui/number-ticker";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -240,7 +241,11 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             <div className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-              {formatUSD(ov.total_equity_usd)}
+              <NumberTicker
+                value={ov.total_equity_usd}
+                decimals={2}
+                prefix="$"
+              />
             </div>
             <div className="mt-2.5 flex items-center justify-between text-xs">
               <span className="text-muted-foreground tabular-nums">
@@ -279,7 +284,12 @@ export default function OverviewPage() {
                   : "text-rose-600 dark:text-rose-400"
               )}
             >
-              {formatUSD(ov.total_realized_pnl, true)}
+              <NumberTicker
+                value={ov.total_realized_pnl}
+                decimals={2}
+                prefix="$"
+                showPlusSign
+              />
             </div>
             <div className="mt-2.5 flex items-center justify-between text-xs">
               <span className="text-muted-foreground">
@@ -315,7 +325,11 @@ export default function OverviewPage() {
           <CardContent>
             <div className="flex items-baseline gap-2.5">
               <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                {ov.win_rate_pct.toFixed(1)}%
+                <NumberTicker
+                  value={ov.win_rate_pct}
+                  decimals={1}
+                  suffix="%"
+                />
               </span>
               <Badge
                 variant="secondary"
@@ -348,7 +362,11 @@ export default function OverviewPage() {
             </div>
             <div className="mt-2 flex items-baseline gap-2.5">
               <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-sky-600 dark:text-sky-400">
-                {ov.active_learning_rules} 条
+                <NumberTicker
+                  value={ov.active_learning_rules}
+                  decimals={0}
+                  suffix=" 条"
+                />
               </span>
               <span className="text-xs text-muted-foreground">
                 生效经验规则

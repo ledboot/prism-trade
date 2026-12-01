@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
   LayoutDashboard,
@@ -64,20 +65,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const NAV_ITEMS = [
-  { href: "/", label: "整体概览", sub: "Overview", icon: LayoutDashboard },
-  { href: "/positions", label: "仓位与交易台", sub: "Positions", icon: Layers },
-  { href: "/trades", label: "交易历史记录", sub: "History", icon: History },
-  { href: "/pnl", label: "盈亏归因分析", sub: "Analytics", icon: TrendingUp },
-  { href: "/accounts", label: "帐号管理", sub: "Accounts", icon: Wallet },
-  { href: "/api-keys", label: "交易所 API Key", sub: "API Vault", icon: KeyRound },
-  { href: "/risk", label: "帐号风控管理", sub: "Risk", icon: ShieldAlert },
-  { href: "/strategies", label: "策略与参数进化", sub: "Strategies", icon: Cpu },
-  {
-    href: "/ai-lab",
-    label: "AI 决策与回放自学习",
-    sub: "AI Lab",
-    icon: BrainCircuit,
-  },
+  { href: "/", label: "整体概览", icon: LayoutDashboard },
+  { href: "/positions", label: "仓位与交易台", icon: Layers },
+  { href: "/trades", label: "交易历史记录", icon: History },
+  { href: "/pnl", label: "盈亏归因分析", icon: TrendingUp },
+  { href: "/accounts", label: "帐号管理", icon: Wallet },
+  { href: "/api-keys", label: "交易所密钥保险箱", icon: KeyRound },
+  { href: "/risk", label: "帐号风控管理", icon: ShieldAlert },
+  { href: "/strategies", label: "策略与参数进化", icon: Cpu },
+  { href: "/ai-lab", label: "AI 决策与回放自学习", icon: BrainCircuit },
 ];
 
 const SIDEBAR_STORAGE_KEY = "prism_sidebar_collapsed";
@@ -86,6 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { resolvedTheme } = useTheme();
+  const shouldReduceMotion = useReducedMotion();
   const [user, setUser] = useState<User | null>(null);
   const [tickers, setTickers] = useState<Ticker[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -213,6 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const renderSidebarContent = (
     isCollapsed: boolean,
+    layoutScope: "desktop" | "mobile",
     onNavigate?: () => void
   ) => (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
@@ -225,22 +223,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link
           href="/"
           onClick={onNavigate}
-          aria-label="Prism Trade 首页"
-          className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="棱镜量化交易首页"
+          className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground text-background shadow-xs">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground text-background shadow-xs transition-transform duration-150 hover:scale-105">
             <BrainCircuit className="h-5 w-5" aria-hidden="true" />
           </div>
           {!isCollapsed && (
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 truncate text-sm font-bold tracking-tight text-foreground">
-                PRISM TRADE
-                <span className="rounded bg-muted px-1 py-0.2 font-mono text-[9px] font-medium text-muted-foreground">
-                  v2.0
-                </span>
+              <div className="truncate text-sm font-bold tracking-tight text-foreground">
+                棱镜量化中枢
               </div>
               <div className="truncate text-[11px] text-muted-foreground">
-                AI 量化与自学习中枢
+                多所智能决策与自学习
               </div>
             </div>
           )}
@@ -268,21 +263,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              aria-label={isCollapsed ? `${item.label} (${item.sub})` : undefined}
+              aria-label={isCollapsed ? item.label : undefined}
               className={cn(
-                "group flex items-center rounded-xl text-[13px] transition-all",
+                "group relative flex items-center rounded-xl text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
                 isCollapsed
                   ? "mx-auto h-10 w-10 justify-center"
-                  : "justify-between px-3 py-2",
+                  : "px-3 py-2.5",
                 active
-                  ? "bg-accent text-accent-foreground font-semibold shadow-2xs ring-1 ring-border"
-                  : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  ? "font-semibold text-accent-foreground"
+                  : "text-muted-foreground hover:bg-accent/45 hover:text-foreground"
               )}
             >
-              <div
+              {active && (
+                <motion.span
+                  layoutId={`prism-sidebar-pill-${layoutScope}`}
+                  aria-hidden="true"
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 380, damping: 30 }
+                  }
+                  className="pointer-events-none absolute inset-0 rounded-xl border border-border bg-accent shadow-2xs"
+                />
+              )}
+              <motion.span
+                whileHover={
+                  !shouldReduceMotion && !isCollapsed ? { x: 2 } : undefined
+                }
+                whileTap={!shouldReduceMotion ? { scale: 0.98 } : undefined}
+                transition={{ type: "spring", stiffness: 420, damping: 28 }}
                 className={cn(
-                  "flex items-center",
-                  isCollapsed ? "justify-center" : "min-w-0 gap-2.5"
+                  "relative z-10 flex items-center",
+                  isCollapsed ? "justify-center" : "min-w-0 gap-3"
                 )}
               >
                 <Icon
@@ -295,12 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 />
                 {!isCollapsed && <span className="truncate">{item.label}</span>}
-              </div>
-              {!isCollapsed && (
-                <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground/80">
-                  {item.sub}
-                </span>
-              )}
+              </motion.span>
             </Link>
           );
 
@@ -311,9 +318,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
               <TooltipContent side="right" sideOffset={8} className="text-xs">
                 <span className="font-medium">{item.label}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">
-                  {item.sub}
-                </span>
               </TooltipContent>
             </Tooltip>
           );
@@ -328,22 +332,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside
         className={cn(
           "hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-16" : "w-64"
+          collapsed ? "w-16" : "w-60"
         )}
       >
         <div className="sticky top-0 h-screen overflow-hidden">
-          {renderSidebarContent(collapsed)}
+          {renderSidebarContent(collapsed, "desktop")}
         </div>
       </aside>
 
       {/* Mobile Accessible Drawer via Spectrum UI Sheet */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 p-0">
+        <SheetContent side="left" className="w-64 p-0">
           <SheetHeader className="sr-only">
-            <SheetTitle>Prism Trade 导航菜单</SheetTitle>
+            <SheetTitle>量化管理后台导航菜单</SheetTitle>
             <SheetDescription>切换量化管理后台功能模块</SheetDescription>
           </SheetHeader>
-          {renderSidebarContent(false, () => setMobileOpen(false))}
+          {renderSidebarContent(false, "mobile", () => setMobileOpen(false))}
         </SheetContent>
       </Sheet>
 
@@ -419,7 +423,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   return (
                     <div
                       key={`${tk.exchange}-${tk.symbol}`}
-                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-1 text-xs shadow-2xs"
+                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-1 text-xs shadow-2xs transition-colors hover:border-foreground/20"
                     >
                       <ExchangeLogo exchange={tk.exchange} size={15} />
                       <span
@@ -456,7 +460,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="打开全局快捷命令面板"
-              className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-muted/50 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border bg-muted/50 px-2.5 text-xs text-muted-foreground transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">快捷指令…</span>
@@ -520,7 +524,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/api-keys")}>
                   <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
-                  交易所 API Key 保险箱
+                  交易所密钥保险箱
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/ai-lab")}>
                   <BrainCircuit className="mr-2 h-4 w-4" aria-hidden="true" />

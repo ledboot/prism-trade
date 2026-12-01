@@ -401,8 +401,8 @@ export default function RiskPage() {
           </DialogHeader>
 
           {editing && (
-            <form onSubmit={handleSaveConfig} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveConfig} className="space-y-5 text-xs">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="rk-lev">最大杠杆上限 (x)</Label>
                   <Input

@@ -317,8 +317,8 @@ export default function APIKeysPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-            <div className="space-y-1.5">
+          <form onSubmit={handleCreate} className="space-y-4.5 text-xs">
+            <div>
               <Label htmlFor="vault-acc">关联交易账户</Label>
               <Select
                 value={form.account_id}
@@ -397,8 +397,8 @@ export default function APIKeysPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <Label htmlFor="vault-ip">IP 白名单</Label>
                 <Input
                   id="vault-ip"
@@ -409,7 +409,7 @@ export default function APIKeysPage() {
                   className="font-mono"
                 />
               </div>
-              <div className="flex items-end pb-1.5">
+              <div className="flex items-end pb-2">
                 <div className="flex items-center gap-2.5">
                   <AnimatedSwitch
                     size="sm"
@@ -426,7 +426,7 @@ export default function APIKeysPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div>
               <Label>权限标记</Label>
               <div className="flex flex-wrap gap-2">
                 {["read", "spot", "futures"].map((p) => {
@@ -437,10 +437,10 @@ export default function APIKeysPage() {
                       key={p}
                       onClick={() => togglePerm(p)}
                       className={cn(
-                        "rounded-md border px-2.5 py-1 font-mono text-xs uppercase transition-colors",
+                        "rounded-xl border px-3 py-1.5 font-mono text-xs uppercase transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
                         active
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-input bg-background text-muted-foreground hover:bg-accent"
+                          ? "border-foreground bg-foreground text-background shadow-xs"
+                          : "border-input bg-muted/25 text-muted-foreground hover:bg-accent hover:text-foreground"
                       )}
                     >
                       {p}
@@ -450,7 +450,7 @@ export default function APIKeysPage() {
               </div>
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
