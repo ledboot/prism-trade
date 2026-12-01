@@ -12,48 +12,54 @@ export const EXCHANGES: {
     id: "binance",
     name: "Binance",
     short: "BN",
-    color: "#F3BA2F",
-    bgClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    color: "#F0B90B",
+    bgClass:
+      "bg-amber-500/10 text-amber-700 border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
     needsPassphrase: false,
   },
   {
     id: "okx",
     name: "OKX",
     short: "OKX",
-    color: "#E2E8F0",
-    bgClass: "bg-slate-400/15 text-slate-200 border-slate-400/30",
+    color: "#71717A",
+    bgClass:
+      "bg-zinc-500/10 text-zinc-800 border-zinc-500/25 dark:bg-zinc-400/15 dark:text-zinc-200 dark:border-zinc-400/30",
     needsPassphrase: true,
   },
   {
     id: "upbit",
     name: "Upbit",
     short: "UP",
-    color: "#38BDF8",
-    bgClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    color: "#0284C7",
+    bgClass:
+      "bg-sky-500/10 text-sky-700 border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
     needsPassphrase: false,
   },
   {
     id: "gate",
     name: "Gate.io",
     short: "GT",
-    color: "#818CF8",
-    bgClass: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    color: "#6366F1",
+    bgClass:
+      "bg-indigo-500/10 text-indigo-700 border-indigo-500/25 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30",
     needsPassphrase: false,
   },
   {
     id: "bybit",
     name: "Bybit",
     short: "BB",
-    color: "#FB923C",
-    bgClass: "bg-orange-500/15 text-orange-300 border-orange-500/30",
+    color: "#EA580C",
+    bgClass:
+      "bg-orange-500/10 text-orange-700 border-orange-500/25 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30",
     needsPassphrase: false,
   },
   {
     id: "bitget",
     name: "Bitget",
     short: "BG",
-    color: "#2DD4BF",
-    bgClass: "bg-teal-500/15 text-teal-300 border-teal-500/30",
+    color: "#0D9488",
+    bgClass:
+      "bg-teal-500/10 text-teal-700 border-teal-500/25 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30",
     needsPassphrase: true,
   },
 ];
@@ -65,8 +71,9 @@ export function getExchangeMeta(ex: string) {
       id: "binance" as ExchangeId,
       name: ex?.toUpperCase() || "MULTI",
       short: ex?.slice(0, 3).toUpperCase() || "CEX",
-      color: "#94A3B8",
-      bgClass: "bg-slate-700/40 text-slate-300 border-slate-600",
+      color: "#71717A",
+      bgClass:
+        "bg-muted text-muted-foreground border-border",
       needsPassphrase: false,
     }
   );
@@ -179,22 +186,22 @@ export function regimeLabel(regime: string): { text: string; cls: string } {
     case "trending_up":
       return {
         text: "多头趋势",
-        cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        cls: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
       };
     case "trending_down":
       return {
         text: "空头趋势",
-        cls: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        cls: "bg-rose-500/10 text-rose-700 border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
       };
     case "high_volatility":
       return {
         text: "高波动剧震",
-        cls: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        cls: "bg-amber-500/10 text-amber-700 border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
       };
     default:
       return {
         text: "区间震荡",
-        cls: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        cls: "bg-sky-500/10 text-sky-700 border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
       };
   }
 }

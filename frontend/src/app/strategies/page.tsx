@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   Cpu,
   Plus,
@@ -9,6 +10,7 @@ import {
   Pause,
   Play,
   Sparkles,
+  X,
 } from "lucide-react";
 import { apiFetch, formatDateTime, formatUSD } from "@/lib/api";
 import {
@@ -17,7 +19,39 @@ import {
   StrategyVersion,
   TradingAccount,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { ExchangeBadge } from "@/components/ExchangeBadge";
+import { BeamCard } from "@/components/spectrumui/beam-card";
+import { MetalButton } from "@/components/spectrumui/metal-button";
+import { AnimatedSwitch } from "@/components/spectrumui/animated-switch";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function StrategiesPage() {
   const [strategies, setStrategies] = useState<Strategy[]>([]);
@@ -85,9 +119,10 @@ export default function StrategiesPage() {
         }),
       });
       setShowCreate(false);
+      toast.success(`量化策略「${form.name}」已创建并启动`);
       loadAll();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     }
   };
 
@@ -99,9 +134,14 @@ export default function StrategiesPage() {
         body: JSON.stringify({}),
       });
       setLatestDecision(dec);
+      toast.success(
+        `AI 决策已完成：${dec.symbol} → ${dec.action} (置信度 ${(
+          dec.confidence * 100
+        ).toFixed(0)}%)`
+      );
       loadAll();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setRunningId(null);
     }
@@ -114,226 +154,281 @@ export default function StrategiesPage() {
         method: "PUT",
         body: JSON.stringify({ ...strat, status: next }),
       });
+      toast.success(
+        next === "running"
+          ? `策略「${strat.name}」已恢复自动调度`
+          : `策略「${strat.name}」已暂停`
+      );
       loadAll();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white md:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">
             AI 量化策略编排与参数自进化时间轴
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            管理多交易所自动量化策略、手动/定时触发 AI 决策，并追踪自我学习引擎驱动的参数版本迭代（v1 → v2 → v3）
+          <p className="mt-1 text-xs text-muted-foreground">
+            管理多交易所自动量化策略、手动 / 定时触发 AI 决策，并追踪自我学习引擎驱动的参数版本迭代（v1 → v2 → v3）
           </p>
         </div>
 
-        <button
+        <Button
+          size="sm"
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+          className="gap-1.5"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
           创建 AI 量化策略
-        </button>
+        </Button>
       </div>
 
-      {/* Live AI Decision Result Banner */}
+      {/* Live AI Decision Result Spotlight via Spectrum UI BeamCard */}
       {latestDecision && (
-        <div className="rounded-2xl border border-cyan-500/40 bg-cyan-950/20 p-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-bold text-cyan-300">
-              <Sparkles className="h-4 w-4" />
-              实时 AI 量化决策结果 · {latestDecision.symbol} (
-              {latestDecision.exchange.toUpperCase()})
-            </div>
-            <button
-              onClick={() => setLatestDecision(null)}
-              className="text-xs text-slate-400"
-            >
-              关闭 ✕
-            </button>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-            <span className="rounded-lg bg-cyan-500/20 px-2.5 py-1 font-bold text-white">
-              动作: {latestDecision.action}
-            </span>
-            <span className="font-mono text-emerald-300">
-              置信度: {(latestDecision.confidence * 100).toFixed(1)}%
-            </span>
-            <span className="font-mono text-slate-300">
-              参考价: ${latestDecision.reference_price}
-            </span>
-            <span className="text-indigo-300">
-              引用自学习经验: {latestDecision.applied_memory_ids?.length || 0} 条
-            </span>
-            <span className="text-amber-300">
-              风控审核: {latestDecision.risk_reason}
-            </span>
-          </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            {latestDecision.reasoning}
-          </p>
-        </div>
-      )}
-
-      {/* Strategy Cards */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {strategies.map((st) => (
-          <div
-            key={st.id}
-            className="rounded-2xl border border-slate-800/90 bg-[#0b1222] p-5"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <ExchangeBadge exchange={st.exchange} size="xs" />
-                  <span className="rounded bg-indigo-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-300">
-                    进化版本 v{st.current_version}
-                  </span>
-                  {st.auto_evolve && (
-                    <span className="rounded bg-purple-500/15 px-2 py-0.5 text-[10px] text-purple-300">
-                      自动学习进化开启
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-2 text-base font-bold text-white">
-                  {st.name}
-                </h3>
-                <p className="mt-1 text-xs text-slate-400">{st.description}</p>
+        <BeamCard
+          size="md"
+          colorVariant="ocean"
+          eyebrow="LIVE AI DECISION OUTPUT"
+          className="p-5"
+        >
+          <div className="-mt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Sparkles
+                  className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                  aria-hidden="true"
+                />
+                实时 AI 量化决策结果 · {latestDecision.symbol} (
+                {latestDecision.exchange.toUpperCase()})
               </div>
-
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  st.status === "running"
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-slate-700 text-slate-300"
-                }`}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => setLatestDecision(null)}
+                aria-label="关闭决策结果面板"
               >
-                {st.status === "running" ? "自动运行中" : "已暂停"}
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+              <Badge className="font-mono">{latestDecision.action}</Badge>
+              <Badge
+                variant="outline"
+                className="border-emerald-500/30 bg-emerald-500/10 font-mono text-emerald-700 dark:text-emerald-300 tabular-nums"
+              >
+                置信度 {(latestDecision.confidence * 100).toFixed(1)}%
+              </Badge>
+              <Badge
+                variant="secondary"
+                className="font-mono tabular-nums"
+              >
+                参考价 ${latestDecision.reference_price}
+              </Badge>
+              <Badge variant="outline" className="text-xs">
+                引用自学习经验{" "}
+                {latestDecision.applied_memory_ids?.length || 0} 条
+              </Badge>
+              <span className="text-xs text-amber-700 dark:text-amber-300">
+                风控审核: {latestDecision.risk_reason}
               </span>
             </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+              {latestDecision.reasoning}
+            </p>
+          </div>
+        </BeamCard>
+      )}
 
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {(st.symbols || []).map((sym) => (
-                <span
-                  key={sym}
-                  className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300"
-                >
-                  {sym} ({st.timeframe})
-                </span>
-              ))}
-            </div>
-
-            {/* Parameters preview */}
-            <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-900/70 p-3 text-[11px]">
-              {Object.entries(st.parameters || {})
-                .slice(0, 6)
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <span className="text-slate-500">{k}:</span>{" "}
-                    <strong className="font-mono text-cyan-300">
-                      {String(v)}
-                    </strong>
+      {/* Strategy Cards Grid */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {strategies.map((st) => (
+          <Card
+            key={st.id}
+            className="flex flex-col justify-between shadow-2xs"
+          >
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ExchangeBadge exchange={st.exchange} size="xs" />
+                    <Badge
+                      variant="secondary"
+                      className="font-mono text-[11px]"
+                    >
+                      进化版本 v{st.current_version}
+                    </Badge>
+                    {st.auto_evolve && (
+                      <Badge
+                        variant="outline"
+                        className="border-indigo-500/30 bg-indigo-500/10 text-[10px] text-indigo-700 dark:text-indigo-300"
+                      >
+                        自动学习进化开启
+                      </Badge>
+                    )}
                   </div>
-                ))}
-            </div>
+                  <CardTitle className="mt-2.5 text-base font-bold">
+                    {st.name}
+                  </CardTitle>
+                  <CardDescription className="mt-1 text-xs leading-relaxed">
+                    {st.description}
+                  </CardDescription>
+                </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 text-xs">
-              <div className="flex items-center gap-4 font-mono">
-                <span className="text-slate-400">
-                  胜率 <strong className="text-white">{st.win_rate}%</strong>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "shrink-0 text-[11px]",
+                    st.status === "running"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : "border-border bg-muted text-muted-foreground"
+                  )}
+                >
+                  {st.status === "running" ? "自动运行中" : "已暂停"}
+                </Badge>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-3.5 pb-4">
+              <div className="flex flex-wrap gap-1.5">
+                {(st.symbols || []).map((sym) => (
+                  <Badge
+                    key={sym}
+                    variant="outline"
+                    className="font-mono text-[11px]"
+                  >
+                    {sym} ({st.timeframe})
+                  </Badge>
+                ))}
+              </div>
+
+              {/* Parameters preview */}
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/35 p-3 text-[11px] sm:grid-cols-3">
+                {Object.entries(st.parameters || {})
+                  .slice(0, 6)
+                  .map(([k, v]) => (
+                    <div key={k} className="truncate">
+                      <span className="text-muted-foreground">{k}:</span>{" "}
+                      <strong className="font-mono text-sky-700 dark:text-sky-300 tabular-nums">
+                        {String(v)}
+                      </strong>
+                    </div>
+                  ))}
+              </div>
+            </CardContent>
+
+            <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 text-xs">
+              <div className="flex flex-wrap items-center gap-3.5 font-mono tabular-nums">
+                <span className="text-muted-foreground">
+                  胜率{" "}
+                  <strong className="text-foreground">{st.win_rate}%</strong>
                 </span>
                 <span
-                  className={
-                    st.total_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                  }
+                  className={cn(
+                    "font-semibold",
+                    st.total_pnl >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  )}
                 >
                   净盈亏 {formatUSD(st.total_pnl, true)}
                 </span>
-                <span className="text-slate-500">
+                <span className="text-muted-foreground">
                   回放周期 {st.replay_interval_min}m
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 rounded-full"
                   onClick={() => toggleStatus(st)}
-                  className="rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
-                  title={st.status === "running" ? "暂停策略" : "启动策略"}
+                  aria-label={
+                    st.status === "running" ? "暂停策略" : "启动策略"
+                  }
                 >
                   {st.status === "running" ? (
-                    <Pause className="h-3.5 w-3.5" />
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
-                    <Play className="h-3.5 w-3.5" />
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                </button>
-                <button
-                  onClick={() => handleTriggerDecision(st)}
+                </Button>
+
+                <MetalButton
+                  size="sm"
+                  preset="chromatic"
                   disabled={runningId === st.id}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500/20 px-3 py-1.5 font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/30 disabled:opacity-50"
+                  onClick={() => handleTriggerDecision(st)}
                 >
-                  <Zap className="h-3.5 w-3.5" />
-                  {runningId === st.id ? "AI 推理中..." : "立即执行 AI 决策"}
-                </button>
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  {runningId === st.id ? "AI 推理中…" : "立即执行 AI 决策"}
+                </MetalButton>
               </div>
-            </div>
-          </div>
+            </CardFooter>
+          </Card>
         ))}
       </div>
 
       {/* Strategy Evolution Version Timeline */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#0b1222] p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <GitBranch className="h-4 w-4 text-purple-400" />
-          <h2 className="text-sm font-semibold text-white">
+      <Card className="shadow-2xs">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+            <GitBranch
+              className="h-4 w-4 text-indigo-600 dark:text-indigo-400"
+              aria-hidden="true"
+            />
             策略自我学习参数迭代历史 (Strategy Evolution Versions)
-          </h2>
-        </div>
-
-        <div className="space-y-3">
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
           {versions.map((ver) => (
             <div
               key={ver.id}
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs"
+              className="rounded-xl border border-border bg-muted/30 p-4 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-purple-500/20 px-2 py-0.5 font-mono font-bold text-purple-300">
-                    v{ver.version}
-                  </span>
-                  <span className="font-semibold text-white">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge className="font-mono">v{ver.version}</Badge>
+                  <span className="font-semibold text-foreground">
                     {ver.strategy_name}
                   </span>
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+                  <Badge variant="secondary" className="text-[10px]">
                     触发源: {ver.applied_by}
-                  </span>
+                  </Badge>
                 </div>
-                <span className="font-mono text-[11px] text-slate-500">
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   {formatDateTime(ver.created_at)}
                 </span>
               </div>
-              <p className="mt-2 text-slate-300">{ver.change_reason}</p>
+
+              <p className="mt-2 leading-relaxed text-muted-foreground">
+                {ver.change_reason}
+              </p>
+
               {ver.prompt_patch && (
-                <div className="mt-2 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-2 text-[11px] text-indigo-200">
+                <div className="mt-2 rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-2.5 text-[11px] text-indigo-800 dark:text-indigo-200">
                   新增系统提示词约束：{ver.prompt_patch}
                 </div>
               )}
-              <div className="mt-2 flex flex-wrap gap-2 font-mono text-[11px]">
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[11px]">
                 {Object.entries(ver.new_params || {}).map(([k, val]) => {
                   const oldVal = ver.previous_params?.[k];
                   const changed = oldVal !== undefined && oldVal !== val;
                   return (
                     <span
                       key={k}
-                      className={`rounded px-2 py-0.5 ${
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 tabular-nums",
                         changed
-                          ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
-                          : "bg-slate-800 text-slate-400"
-                      }`}
+                          ? "border-emerald-500/30 bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300"
+                          : "border-border bg-background text-muted-foreground"
+                      )}
                     >
                       {k}: {changed ? `${oldVal} → ${val}` : String(val)}
                     </span>
@@ -342,135 +437,158 @@ export default function StrategiesPage() {
               </div>
             </div>
           ))}
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
-      {/* Create Strategy Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-[#0d1527] p-6">
-            <div className="flex items-center gap-2 text-base font-bold text-white">
-              <Cpu className="h-5 w-5 text-cyan-400" />
+      {/* Create Strategy Dialog */}
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Cpu
+                className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                aria-hidden="true"
+              />
               创建 AI 驱动量化策略
-            </div>
-            <form onSubmit={handleCreate} className="mt-4 space-y-3 text-xs">
-              <div>
-                <label className="mb-1 block text-slate-300">策略名称</label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="例如：OKX 多周期动量+AI记忆过滤策略"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-slate-300">绑定交易账户</label>
-                <select
-                  value={form.account_id}
-                  onChange={(e) =>
-                    setForm({ ...form, account_id: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  required
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      [{a.exchange.toUpperCase()}] {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-slate-300">策略模型类型</label>
-                  <select
-                    value={form.strategy_type}
-                    onChange={(e) =>
-                      setForm({ ...form, strategy_type: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  >
-                    <option value="ai_autonomous">AI 全自主多空决策</option>
-                    <option value="trend_ai_hybrid">趋势跟踪 + AI 确认</option>
-                    <option value="mean_reversion_ai">均值回归 + AI 过滤</option>
-                    <option value="breakout_momentum">突破动量策略</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-slate-300">
-                    自动回放复盘间隔 (分钟)
-                  </label>
-                  <input
-                    type="number"
-                    value={form.replay_interval_min}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        replay_interval_min: Number(e.target.value),
-                      })
-                    }
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-slate-300">
-                  监控交易对列表（逗号分隔）
-                </label>
-                <input
-                  type="text"
-                  value={form.symbols_str}
-                  onChange={(e) =>
-                    setForm({ ...form, symbols_str: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-slate-300">
-                  AI 决策系统提示词 (System Prompt)
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.system_prompt}
-                  onChange={(e) =>
-                    setForm({ ...form, system_prompt: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </div>
-              <label className="flex items-center gap-2 text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={form.auto_evolve}
-                  onChange={(e) =>
-                    setForm({ ...form, auto_evolve: e.target.checked })
-                  }
-                />
-                启用仓位回放后自动调优策略参数与经验进化 (Auto-Evolve)
-              </label>
+            </DialogTitle>
+            <DialogDescription>
+              支持主流高流动性交易对多因子决策，并可开启仓位回放后自动参数演进。
+            </DialogDescription>
+          </DialogHeader>
 
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+          <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-name">策略名称</Label>
+              <Input
+                id="st-name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="例如：OKX 多周期动量+AI记忆过滤策略…"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="st-acc">绑定交易账户</Label>
+              <Select
+                value={form.account_id}
+                onValueChange={(v) => setForm({ ...form, account_id: v })}
+              >
+                <SelectTrigger id="st-acc" className="text-xs">
+                  <SelectValue placeholder="选择关联席位" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id} className="text-xs">
+                      [{a.exchange.toUpperCase()}] {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-type">策略模型类型</Label>
+                <Select
+                  value={form.strategy_type}
+                  onValueChange={(v) =>
+                    setForm({ ...form, strategy_type: v })
+                  }
                 >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-cyan-500 px-5 py-2 font-semibold text-slate-950"
-                >
-                  启动策略
-                </button>
+                  <SelectTrigger id="st-type" className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ai_autonomous" className="text-xs">
+                      AI 全自主多空决策
+                    </SelectItem>
+                    <SelectItem value="trend_ai_hybrid" className="text-xs">
+                      趋势跟踪 + AI 确认
+                    </SelectItem>
+                    <SelectItem value="mean_reversion_ai" className="text-xs">
+                      均值回归 + AI 过滤
+                    </SelectItem>
+                    <SelectItem value="breakout_momentum" className="text-xs">
+                      突破动量策略
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="st-replay">自动回放复盘间隔 (分钟)</Label>
+                <Input
+                  id="st-replay"
+                  type="number"
+                  value={form.replay_interval_min}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      replay_interval_min: Number(e.target.value),
+                    })
+                  }
+                  className="font-mono tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="st-symbols">
+                高流动性监控交易对（逗号分隔）
+              </Label>
+              <Input
+                id="st-symbols"
+                value={form.symbols_str}
+                onChange={(e) =>
+                  setForm({ ...form, symbols_str: e.target.value })
+                }
+                className="font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="st-prompt">
+                AI 决策系统提示词 (System Prompt)
+              </Label>
+              <Textarea
+                id="st-prompt"
+                rows={3}
+                value={form.system_prompt}
+                onChange={(e) =>
+                  setForm({ ...form, system_prompt: e.target.value })
+                }
+                className="text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <AnimatedSwitch
+                size="sm"
+                checked={form.auto_evolve}
+                onCheckedChange={(checked) =>
+                  setForm({ ...form, auto_evolve: checked })
+                }
+                label="启用仓位回放后自动调优策略参数与经验进化"
+              />
+              <span className="text-xs text-foreground">
+                启用仓位回放后自动调优策略参数与经验进化 (Auto-Evolve)
+              </span>
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowCreate(false)}
+              >
+                取消
+              </Button>
+              <Button type="submit">启动策略</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
