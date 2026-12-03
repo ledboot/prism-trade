@@ -22,6 +22,8 @@ async function proxyRequest(
   if (auth) headers.set("authorization", auth);
   const cookie = req.headers.get("cookie");
   if (cookie) headers.set("cookie", cookie);
+  const webhookTok = req.headers.get("x-prism-webhook-token");
+  if (webhookTok) headers.set("x-prism-webhook-token", webhookTok);
 
   let body: BodyInit | undefined = undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {

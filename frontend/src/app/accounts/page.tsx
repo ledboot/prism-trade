@@ -329,7 +329,7 @@ export default function AccountsPage() {
                   )}
                 </CardContent>
 
-                <CardFooter className="flex items-center justify-between gap-2 border-t border-border pt-3.5 text-xs">
+                <CardFooter className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/80 py-3.5 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">环境:</span>
                     <Select
@@ -647,7 +647,7 @@ export default function AccountsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <DialogFooter className="pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

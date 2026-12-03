@@ -15,6 +15,8 @@ import {
   ShieldAlert,
   Cpu,
   BrainCircuit,
+  Radar,
+  Settings,
   Sun,
   Moon,
   Laptop,
@@ -47,12 +49,13 @@ export function PrismCommandPalette({
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const items: PrismCommandItem[] = useMemo(
     () => [
       {
         id: "nav-overview",
-        title: "整体概览 (Portfolio Overview)",
+        title: "概览 (Portfolio Overview)",
         description: "查看六大交易所净值、K线指标与 AI 决策快照",
         category: "量化终端导航",
         icon: <LayoutDashboard className="h-4 w-4" aria-hidden="true" />,
@@ -115,12 +118,28 @@ export function PrismCommandPalette({
         action: () => router.push("/strategies"),
       },
       {
+        id: "nav-hft-macro",
+        title: "高频套利 & 美股财报宏观台 (HFT · RTH · Macro)",
+        description: "Crypto 跨所 Lead-Lag、CEX 美股盘中 RTH 做市套利、美股财报与宏观 AI 自动下单",
+        category: "量化终端导航",
+        icon: <Radar className="h-4 w-4" aria-hidden="true" />,
+        action: () => router.push("/hft-macro"),
+      },
+      {
         id: "nav-ailab",
-        title: "AI 决策与回放自学习中心 (AI Replay Lab)",
-        description: "查看仓位复盘报告、自学习经验记忆库与模型网关",
+        title: "AI 决策 (AI Replay Lab)",
+        description: "查看仓位复盘报告、自学习经验记忆库与 AI 交易决策追踪",
         category: "量化终端导航",
         icon: <BrainCircuit className="h-4 w-4" aria-hidden="true" />,
         action: () => router.push("/ai-lab"),
+      },
+      {
+        id: "nav-settings-ai-models",
+        title: "设置 · AI 大模型接入配置 (AI Model Providers)",
+        description: "管理 Gemini 4、Antigravity、DeepSeek、Claude、OpenAI 推理端点与默认模型",
+        category: "量化终端导航",
+        icon: <Settings className="h-4 w-4" aria-hidden="true" />,
+        action: () => router.push("/settings/ai-models"),
       },
       {
         id: "act-replay",
@@ -204,7 +223,13 @@ export function PrismCommandPalette({
 
   useEffect(() => {
     if (!isOpen) return;
+    itemRefs.current[selectedIndex]?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, selectedIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -270,7 +295,11 @@ export function PrismCommandPalette({
               </kbd>
             </div>
 
-            <div className="max-h-[380px] overflow-y-auto p-2 overscroll-contain">
+            <div
+              role="listbox"
+              aria-label="快捷指令列表"
+              className="max-h-[380px] overflow-y-auto overscroll-contain p-2"
+            >
               {filtered.length === 0 ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   未找到匹配的命令或模块…
@@ -280,12 +309,17 @@ export function PrismCommandPalette({
                   const active = idx === selectedIndex;
                   return (
                     <button
+                      ref={(el) => {
+                        itemRefs.current[idx] = el;
+                      }}
                       key={item.id}
                       type="button"
+                      role="option"
+                      aria-selected={active}
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => execute(item)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                        "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
                         active
                           ? "bg-accent text-accent-foreground"
                           : "text-foreground/85 hover:bg-accent/60"

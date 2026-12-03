@@ -134,11 +134,25 @@ func (r *Repository) ListStrategies(ctx context.Context) ([]models.Strategy, err
 		       s.ai_provider_id::text, COALESCE(ap.name, 'Default Quant-AI Ensemble'),
 		       s.current_version, s.parameters, s.system_prompt, s.replay_interval_min,
 		       s.auto_evolve, s.status, s.total_trades, s.winning_trades, s.win_rate,
-		       s.total_pnl, s.sharpe_ratio, s.max_drawdown_pct, s.last_run_at, s.last_replay_at,
+		       s.total_pnl,
+		       COALESCE(ps.live_sharpe, 0)::float8 AS sharpe_ratio,
+		       s.max_drawdown_pct, s.last_run_at, s.last_replay_at,
 		       s.created_at, s.updated_at
 		FROM strategies s
 		JOIN trading_accounts a ON a.id = s.account_id
 		LEFT JOIN ai_providers ap ON ap.id = s.ai_provider_id
+		LEFT JOIN (
+			SELECT strategy_id,
+			       ROUND(
+			           CASE WHEN COUNT(*) >= 2 AND COALESCE(STDDEV_SAMP(realized_pnl_pct), 0) > 0
+			                THEN (AVG(realized_pnl_pct) / STDDEV_SAMP(realized_pnl_pct)) * SQRT(LEAST(COUNT(*), 252))
+			                ELSE 0
+			           END::numeric, 2
+			       ) AS live_sharpe
+			FROM positions
+			WHERE status = 'CLOSED' AND strategy_id IS NOT NULL
+			GROUP BY strategy_id
+		) ps ON ps.strategy_id = s.id
 		ORDER BY s.created_at ASC
 	`)
 	if err != nil {
@@ -519,10 +533,12 @@ func (r *Repository) ListUnreplayedClosedPositions(ctx context.Context, strategy
 	query := `
 		SELECT p.id::text, p.account_id::text, a.name,
 		       p.strategy_id::text, COALESCE(s.name, 'Manual'),
-		       p.ai_decision_id::text, p.exchange, p.symbol, p.market_type, p.side,
+		       p.ai_decision_id::text, p.hedge_group_id::text, COALESCE(p.hedge_leg_role, ''),
+		       p.exchange, p.symbol, p.market_type, p.side,
 		       p.leverage, p.quantity, p.entry_price, p.mark_price, p.exit_price,
 		       p.liquidation_price, p.margin_used, p.notional_usd,
 		       p.unrealized_pnl, p.unrealized_pnl_pct, p.realized_pnl, p.realized_pnl_pct,
+		       p.open_fee, p.close_fee, p.funding_fee, p.last_funding_at,
 		       p.fees_paid, p.highest_price, p.lowest_price, p.mfe_pct, p.mae_pct,
 		       p.stop_loss, p.take_profit, p.trailing_stop_pct, p.status, p.close_reason,
 		       p.replayed, p.replay_id::text, p.opened_at, p.closed_at, p.updated_at
@@ -549,16 +565,19 @@ func (r *Repository) ListUnreplayedClosedPositions(ctx context.Context, strategy
 		var p models.Position
 		if err := rows.Scan(
 			&p.ID, &p.AccountID, &p.AccountName, &p.StrategyID, &p.StrategyName,
-			&p.AIDecisionID, &p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
+			&p.AIDecisionID, &p.HedgeGroupID, &p.HedgeLegRole,
+			&p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
 			&p.Leverage, &p.Quantity, &p.EntryPrice, &p.MarkPrice, &p.ExitPrice,
 			&p.LiquidationPrice, &p.MarginUsed, &p.NotionalUSD,
 			&p.UnrealizedPnL, &p.UnrealizedPnLPct, &p.RealizedPnL, &p.RealizedPnLPct,
+			&p.OpenFee, &p.CloseFee, &p.FundingFee, &p.LastFundingAt,
 			&p.FeesPaid, &p.HighestPrice, &p.LowestPrice, &p.MFEPct, &p.MAEPct,
 			&p.StopLoss, &p.TakeProfit, &p.TrailingStopPct, &p.Status, &p.CloseReason,
 			&p.Replayed, &p.ReplayID, &p.OpenedAt, &p.ClosedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
+		enrichPositionEconomics(&p)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -842,20 +861,39 @@ func (r *Repository) RecordPortfolioSnapshot(ctx context.Context) error {
 	if err != nil || len(accounts) == 0 {
 		return err
 	}
-	var totalEq, totalBal, totalUnreal, totalReal, totalDaily, totalHWM float64
+	var totalInit, totalEq, totalBal, totalUnreal, totalReal float64
 	var totalOpen int
 	for _, a := range accounts {
+		totalInit += a.InitialCapital
 		totalEq += a.EquityUSD
 		totalBal += a.BalanceUSD
 		totalUnreal += a.UnrealizedPnL
 		totalReal += a.RealizedPnL
-		totalDaily += a.DailyPnL
-		totalHWM += a.HighWaterMark
 		totalOpen += a.OpenPositions
 	}
+
+	var openAdj float64
+	_ = r.Pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(funding_fee - open_fee), 0)
+		FROM positions
+		WHERE status = 'OPEN'
+	`).Scan(&openAdj)
+	totalUnreal += openAdj
+
+	var totalDaily float64
+	_ = r.Pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(realized_pnl), 0)
+		FROM positions
+		WHERE status = 'CLOSED' AND closed_at >= NOW() - INTERVAL '24 hours'
+	`).Scan(&totalDaily)
+
+	var histPeak float64
+	_ = r.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(equity_usd), 0) FROM pnl_snapshots WHERE account_id IS NULL`).Scan(&histPeak)
+	peakEq := math.Max(totalInit, math.Max(histPeak, totalEq))
+
 	dd := 0.0
-	if totalHWM > 0 && totalEq < totalHWM {
-		dd = math.Round(((totalHWM-totalEq)/totalHWM)*10000) / 100
+	if peakEq > 0 && totalEq < peakEq {
+		dd = math.Round(((peakEq-totalEq)/peakEq)*10000) / 100
 	}
 
 	var lastTime *time.Time

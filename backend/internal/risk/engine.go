@@ -179,13 +179,22 @@ func PureCheck(acc models.TradingAccount, rc models.AccountRiskConfig, req model
 		tpPct = 5.0
 	}
 
+	// Enforce fee-safe minimum SL/TP distances so Take-Profit NEVER results in a post-fee net loss
+	// (2 * 4 bps Taker fee + 2 * 1.5 bps crossing slippage = ~11 bps round-trip cost -> min TP floor = 28 bps).
+	minSLDist := refPrice * 0.0035
+	minTPDist := refPrice * 0.0028
+
 	var liqPx float64
 	if side == "SHORT" {
 		if sl <= 0 || sl <= refPrice {
 			sl = refPrice * (1.0 + slPct/100.0)
+		} else if sl-refPrice < minSLDist {
+			sl = refPrice + minSLDist
 		}
 		if tp <= 0 || tp >= refPrice {
 			tp = refPrice * (1.0 - tpPct/100.0)
+		} else if refPrice-tp < minTPDist {
+			tp = refPrice - minTPDist
 		}
 		if lev > 1 {
 			liqPx = refPrice * (1.0 + (0.90 / lev))
@@ -193,13 +202,22 @@ func PureCheck(acc models.TradingAccount, rc models.AccountRiskConfig, req model
 	} else {
 		if sl <= 0 || sl >= refPrice {
 			sl = refPrice * (1.0 - slPct/100.0)
+		} else if refPrice-sl < minSLDist {
+			sl = refPrice - minSLDist
 		}
 		if tp <= 0 || tp <= refPrice {
 			tp = refPrice * (1.0 + tpPct/100.0)
+		} else if tp-refPrice < minTPDist {
+			tp = refPrice + minTPDist
 		}
 		if lev > 1 {
 			liqPx = refPrice * (1.0 - (0.90 / lev))
 		}
+	}
+
+	trailingStop := rc.TrailingStopPct
+	if req.DisableTrailingStop {
+		trailingStop = 0
 	}
 
 	return ValidationResult{
@@ -211,7 +229,7 @@ func PureCheck(acc models.TradingAccount, rc models.AccountRiskConfig, req model
 		Quantity:         math.Round(qty*1000000) / 1000000,
 		StopLoss:         math.Round(sl*10000) / 10000,
 		TakeProfit:       math.Round(tp*10000) / 10000,
-		TrailingStopPct:  rc.TrailingStopPct,
+		TrailingStopPct:  trailingStop,
 		LiquidationPrice: math.Round(liqPx*10000) / 10000,
 		MarginRequired:   math.Round(marginRequired*100) / 100,
 	}
@@ -267,14 +285,20 @@ func CheckTickerLiquidity(acc models.TradingAccount, tk models.Ticker) (approved
 	if tk.LastPrice <= 0 {
 		return true, "", ""
 	}
+	maxSpreadBps := 15.0
+	minVolUSD := 5000000.0
+	if tk.AssetClass == "us_equity" {
+		maxSpreadBps = 22.0
+		minVolUSD = 200000.0
+	}
 	if tk.AskPrice > 0 && tk.BidPrice > 0 && tk.AskPrice >= tk.BidPrice {
 		spreadBps := ((tk.AskPrice - tk.BidPrice) / tk.LastPrice) * 10000.0
-		if spreadBps > 15.0 {
-			return false, "LIQUIDITY_SPREAD_TOO_WIDE", fmt.Sprintf("标的 %s 当前盘口点差过宽 (%.2f bps > 15 bps)，流动性深度不足禁止开仓", tk.Symbol, spreadBps)
+		if spreadBps > maxSpreadBps {
+			return false, "LIQUIDITY_SPREAD_TOO_WIDE", fmt.Sprintf("标的 %s 当前盘口点差过宽 (%.2f bps > %.0f bps)，流动性深度不足禁止开仓", tk.Symbol, spreadBps, maxSpreadBps)
 		}
 	}
-	if tk.Source == "live" && acc.Exchange != "upbit" && tk.Volume24h > 0 && tk.Volume24h < 5000000 {
-		return false, "LOW_24H_LIQUIDITY", fmt.Sprintf("标的 %s 24h成交额 ($%.0f) 低于高流动性准入门槛 ($5,000,000)", tk.Symbol, tk.Volume24h)
+	if tk.Source == "live" && acc.Exchange != "upbit" && tk.Volume24h > 0 && tk.Volume24h < minVolUSD {
+		return false, "LOW_24H_LIQUIDITY", fmt.Sprintf("标的 %s 24h成交额 ($%.0f) 低于高流动性准入门槛 ($%.0f)", tk.Symbol, tk.Volume24h, minVolUSD)
 	}
 	return true, "", ""
 }

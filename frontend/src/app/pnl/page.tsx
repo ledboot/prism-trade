@@ -48,12 +48,26 @@ export default function PnLPage() {
     fontSize: "12px",
   };
   const [data, setData] = useState<PnLAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadPnL = () => {
+    setLoading(true);
+    setError(null);
+    apiFetch<PnLAnalytics>("/pnl")
+      .then(setData)
+      .catch((err: Error) => {
+        console.error(err);
+        setError(err.message || "盈亏分析数据加载失败");
+      })
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    apiFetch<PnLAnalytics>("/pnl").then(setData).catch(console.error);
+    loadPnL();
   }, []);
 
-  if (!data) {
+  if (loading && !data) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-12 w-80" />
@@ -67,6 +81,26 @@ export default function PnLPage() {
           <Skeleton className="h-80 rounded-2xl" />
         </div>
       </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card className="p-10 text-center shadow-2xs">
+        <p className="text-sm font-medium text-foreground">
+          {error || "暂未获取到盈亏归因数据"}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          请检查后端服务状态后重试
+        </p>
+        <button
+          type="button"
+          onClick={loadPnL}
+          className="mt-4 inline-flex h-9 cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
+        >
+          重新加载
+        </button>
+      </Card>
     );
   }
 
@@ -282,43 +316,54 @@ export default function PnLPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(data.by_strategy || []).map((st) => (
-              <TableRow key={st.id} className="text-xs">
-                <TableCell className="font-semibold text-foreground">
-                  {st.name}
-                </TableCell>
-                <TableCell>
-                  <ExchangeBadge exchange={st.exchange} size="xs" />
-                  <span className="ml-2 text-muted-foreground">
-                    {st.account_name}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="secondary" className="font-mono text-[11px]">
-                    v{st.current_version}
-                  </Badge>
-                </TableCell>
-                <TableCell className="font-mono tabular-nums">
-                  {st.total_trades}
-                </TableCell>
-                <TableCell className="font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  {st.win_rate.toFixed(1)}%
-                </TableCell>
-                <TableCell className="font-mono font-medium text-sky-600 dark:text-sky-400 tabular-nums">
-                  {st.sharpe_ratio.toFixed(2)}
-                </TableCell>
+            {(data.by_strategy || []).length === 0 ? (
+              <TableRow>
                 <TableCell
-                  className={cn(
-                    "text-right font-mono font-bold tabular-nums",
-                    st.total_pnl >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  )}
+                  colSpan={7}
+                  className="py-10 text-center text-xs text-muted-foreground"
                 >
-                  {formatUSD(st.total_pnl, true)}
+                  暂无策略绩效归因数据
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              (data.by_strategy || []).map((st) => (
+                <TableRow key={st.id} className="text-xs">
+                  <TableCell className="whitespace-nowrap font-semibold text-foreground">
+                    {st.name}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <ExchangeBadge exchange={st.exchange} size="xs" />
+                    <span className="ml-2 text-muted-foreground">
+                      {st.account_name}
+                    </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      v{st.current_version}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                    {st.total_trades}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {st.win_rate.toFixed(1)}%
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-medium text-sky-600 dark:text-sky-400 tabular-nums">
+                    {st.sharpe_ratio.toFixed(2)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "whitespace-nowrap text-right font-mono font-bold tabular-nums",
+                      st.total_pnl >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    )}
+                  >
+                    {formatUSD(st.total_pnl, true)}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </Card>
@@ -343,45 +388,56 @@ export default function PnLPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(data.by_account || []).map((acc) => (
-              <TableRow key={acc.id} className="text-xs">
-                <TableCell className="font-medium text-foreground">
-                  {acc.name}
-                </TableCell>
-                <TableCell>
-                  <ExchangeBadge exchange={acc.exchange} size="xs" />
-                </TableCell>
-                <TableCell className="font-mono text-muted-foreground tabular-nums">
-                  {formatUSD(acc.initial_capital)}
-                </TableCell>
-                <TableCell className="font-mono font-semibold text-foreground tabular-nums">
-                  {formatUSD(acc.equity_usd)}
-                </TableCell>
+            {(data.by_account || []).length === 0 ? (
+              <TableRow>
                 <TableCell
-                  className={cn(
-                    "font-mono font-medium tabular-nums",
-                    acc.realized_pnl >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  )}
+                  colSpan={7}
+                  className="py-10 text-center text-xs text-muted-foreground"
                 >
-                  {formatUSD(acc.realized_pnl, true)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "font-mono font-medium tabular-nums",
-                    acc.unrealized_pnl >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  )}
-                >
-                  {formatUSD(acc.unrealized_pnl, true)}
-                </TableCell>
-                <TableCell className="text-right font-mono text-amber-600 dark:text-amber-400 tabular-nums">
-                  {formatPct(-acc.drawdown_pct, false)}
+                  暂无交易账户净值明细
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              (data.by_account || []).map((acc) => (
+                <TableRow key={acc.id} className="text-xs">
+                  <TableCell className="whitespace-nowrap font-medium text-foreground">
+                    {acc.name}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <ExchangeBadge exchange={acc.exchange} size="xs" />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono text-muted-foreground tabular-nums">
+                    {formatUSD(acc.initial_capital)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-semibold text-foreground tabular-nums">
+                    {formatUSD(acc.equity_usd)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "whitespace-nowrap font-mono font-medium tabular-nums",
+                      acc.realized_pnl >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    )}
+                  >
+                    {formatUSD(acc.realized_pnl, true)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "whitespace-nowrap font-mono font-medium tabular-nums",
+                      acc.unrealized_pnl >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    )}
+                  >
+                    {formatUSD(acc.unrealized_pnl, true)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                    {formatPct(-acc.drawdown_pct, false)}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </Card>

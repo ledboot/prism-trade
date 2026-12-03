@@ -277,7 +277,7 @@ export function QuantityStepper({
   const buttonClasses = cn(
     "flex shrink-0 touch-manipulation items-center justify-center rounded-full text-neutral-600 transition-colors",
     "hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800",
-    "focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-neutral-950 dark:focus-visible:ring-neutral-300",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
     button,
   )
 
@@ -335,7 +335,7 @@ export function QuantityStepper({
         animate={shakeControls}
         className={cn(
           "flex items-center justify-center overflow-hidden px-1 font-medium tabular-nums transition-colors",
-          "focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-neutral-950 dark:focus-visible:ring-neutral-300",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
           flash > 0
             ? "text-rose-500 dark:text-rose-400"
             : "text-neutral-900 dark:text-neutral-100",

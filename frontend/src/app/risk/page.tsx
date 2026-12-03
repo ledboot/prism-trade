@@ -83,6 +83,14 @@ export default function RiskPage() {
         method: "PUT",
         body: JSON.stringify({
           ...editing,
+          max_consecutive_losses: Math.max(
+            1,
+            Math.round(Number(editing.max_consecutive_losses) || 1)
+          ),
+          cooldown_minutes: Math.max(
+            0,
+            Math.round(Number(editing.cooldown_minutes) || 0)
+          ),
           allowed_symbols: allowed,
           blocked_symbols: blocked,
         }),
@@ -262,11 +270,11 @@ export default function RiskPage() {
                 </div>
               </CardContent>
 
-              <CardFooter className="flex items-center justify-between gap-2 border-t border-border pt-3.5">
+              <CardFooter className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/80 py-3.5">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 text-xs"
+                  className="h-8 gap-1.5 rounded-full px-3.5 text-xs"
                   onClick={() => {
                     setEditing(rc);
                     setAllowedInput((rc.allowed_symbols || []).join(", "));
@@ -282,7 +290,7 @@ export default function RiskPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => handleResume(rc.account_id)}
-                    className="h-8 gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                    className="h-8 gap-1.5 rounded-full border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     解除熔断
@@ -390,13 +398,13 @@ export default function RiskPage() {
         open={Boolean(editing)}
         onOpenChange={(open) => !open && setEditing(null)}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>
               配置账户风控阈值 · {editing?.account_name}
             </DialogTitle>
             <DialogDescription>
-              修改事前挂单拦截上限、事中熔断比例与高流动性主流币白名单。
+              修改事前挂单拦截上限、事中熔断比例、连亏冷却阈值与高流动性主流币白名单。
             </DialogDescription>
           </DialogHeader>
 
@@ -562,6 +570,40 @@ export default function RiskPage() {
                     className="font-mono tabular-nums"
                   />
                 </div>
+                <div className="space-y-1">
+                  <Label htmlFor="rk-consec-loss">连亏冷却阈值 (次)</Label>
+                  <Input
+                    id="rk-consec-loss"
+                    type="number"
+                    min={1}
+                    step="1"
+                    value={editing.max_consecutive_losses}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        max_consecutive_losses: Number(e.target.value),
+                      })
+                    }
+                    className="font-mono tabular-nums"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="rk-cooldown-min">连亏冷却时间 (分钟)</Label>
+                  <Input
+                    id="rk-cooldown-min"
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editing.cooldown_minutes}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        cooldown_minutes: Number(e.target.value),
+                      })
+                    }
+                    className="font-mono tabular-nums"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -592,7 +634,7 @@ export default function RiskPage() {
                 />
               </div>
 
-              <DialogFooter className="pt-2">
+              <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"

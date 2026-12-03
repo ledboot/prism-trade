@@ -350,9 +350,9 @@ export default function OverviewPage() {
           size="pulse-inner"
           colorVariant="ocean"
           strength={0.85}
-          className="flex h-full flex-col justify-between rounded-xl p-5"
+          className="flex h-full flex-col justify-between rounded-2xl p-5 sm:p-6"
         >
-          <div className="-mt-5">
+          <div className="flex h-full flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>AI 自学习引擎状态</span>
               <BrainCircuit
@@ -437,6 +437,7 @@ export default function OverviewPage() {
                     stroke="#0284c7"
                     strokeWidth={2}
                     fill="url(#eqGrad)"
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -522,7 +523,7 @@ export default function OverviewPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Tabs value={selectedEx} onValueChange={handleExchangeChange}>
-                <TabsList className="h-8">
+                <TabsList className="h-auto min-h-9 flex-wrap gap-0.5 p-1">
                   {EXCHANGES.map((ex) => (
                     <TabsTrigger
                       key={ex.id}
@@ -539,7 +540,7 @@ export default function OverviewPage() {
               <Select value={selectedSym} onValueChange={setSelectedSym}>
                 <SelectTrigger
                   aria-label="选择高流动性交易对"
-                  className="h-8 w-[132px] font-mono text-xs"
+                  className="h-9 w-[136px] font-mono text-xs"
                 >
                   <SelectValue placeholder="选择币种" />
                 </SelectTrigger>
@@ -584,6 +585,7 @@ export default function OverviewPage() {
                     stroke="#0284c7"
                     strokeWidth={2}
                     dot={false}
+                    isAnimationActive={false}
                     name="最新收盘价"
                   />
                 </LineChart>
@@ -694,57 +696,77 @@ export default function OverviewPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {(ov.recent_positions || []).slice(0, 5).map((pos) => (
-              <div
-                key={pos.id}
-                className="flex items-center justify-between rounded-xl border border-border bg-muted/30 p-3 text-xs transition-colors hover:bg-muted/60"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <ExchangeBadge exchange={pos.exchange} size="xs" />
-                    <span className="font-mono font-semibold text-foreground">
-                      {pos.symbol}
-                    </span>
-                    <span
+            {(ov.recent_positions || []).slice(0, 5).map((pos) => {
+              const netPnl = pos.net_pnl ?? pos.unrealized_pnl;
+              const netPnlPct = pos.net_pnl_pct ?? pos.unrealized_pnl_pct;
+              const estTotalFee =
+                (pos.open_fee || 0) + (pos.estimated_close_fee || 0);
+              const fundingFee = pos.funding_fee || 0;
+              return (
+                <div
+                  key={pos.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs transition-colors hover:bg-muted/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums"
+                        title={`仓位 ID: ${pos.id}`}
+                      >
+                        #{pos.id.slice(0, 8)}
+                      </span>
+                      <ExchangeBadge exchange={pos.exchange} size="xs" />
+                      <span className="font-mono font-semibold text-foreground">
+                        {pos.symbol}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold",
+                          pos.side === "LONG"
+                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                        )}
+                      >
+                        {pos.side} {pos.leverage}x
+                      </span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                      开仓 ${formatPrice(pos.entry_price)} → 标记 $
+                      {formatPrice(pos.mark_price)}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10px] text-muted-foreground/85 tabular-nums">
+                      手续费 -${estTotalFee.toFixed(2)} · 资金费{" "}
+                      {fundingFee > 0 ? "+" : fundingFee < 0 ? "-" : ""}$
+                      {Math.abs(fundingFee) > 0 && Math.abs(fundingFee) < 0.01
+                        ? Math.abs(fundingFee).toFixed(4)
+                        : Math.abs(fundingFee).toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div
                       className={cn(
-                        "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold",
-                        pos.side === "LONG"
-                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                        "font-mono font-bold tabular-nums",
+                        netPnl >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
                       )}
                     >
-                      {pos.side} {pos.leverage}x
-                    </span>
-                  </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-                    开仓 ${formatPrice(pos.entry_price)} → 标记 $
-                    {formatPrice(pos.mark_price)}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div
-                    className={cn(
-                      "font-mono font-bold tabular-nums",
-                      pos.unrealized_pnl >= 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-rose-600 dark:text-rose-400"
-                    )}
-                  >
-                    {formatUSD(pos.unrealized_pnl, true)}
-                  </div>
-                  <div
-                    className={cn(
-                      "font-mono text-[11px] tabular-nums",
-                      pos.unrealized_pnl_pct >= 0
-                        ? "text-emerald-600/85 dark:text-emerald-400/85"
-                        : "text-rose-600/85 dark:text-rose-400/85"
-                    )}
-                  >
-                    {formatPct(pos.unrealized_pnl_pct)}
+                      {formatUSD(netPnl, true)}
+                    </div>
+                    <div
+                      className={cn(
+                        "font-mono text-[11px] tabular-nums",
+                        netPnlPct >= 0
+                          ? "text-emerald-600/85 dark:text-emerald-400/85"
+                          : "text-rose-600/85 dark:text-rose-400/85"
+                      )}
+                    >
+                      {formatPct(netPnlPct)}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {(ov.recent_positions || []).length === 0 && (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 当前暂无未平仓头寸

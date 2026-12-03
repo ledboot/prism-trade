@@ -4,9 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
+  type LucideIcon,
   LayoutDashboard,
   Layers,
   History,
@@ -16,6 +17,9 @@ import {
   ShieldAlert,
   Cpu,
   BrainCircuit,
+  Radar,
+  Settings,
+  Bot,
   PowerOff,
   LogOut,
   Activity,
@@ -64,19 +68,55 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const NAV_ITEMS = [
-  { href: "/", label: "整体概览", icon: LayoutDashboard },
-  { href: "/positions", label: "仓位与交易台", icon: Layers },
-  { href: "/trades", label: "交易历史记录", icon: History },
-  { href: "/pnl", label: "盈亏归因分析", icon: TrendingUp },
-  { href: "/accounts", label: "帐号管理", icon: Wallet },
-  { href: "/api-keys", label: "交易所密钥保险箱", icon: KeyRound },
-  { href: "/risk", label: "帐号风控管理", icon: ShieldAlert },
-  { href: "/strategies", label: "策略与参数进化", icon: Cpu },
-  { href: "/ai-lab", label: "AI 决策与回放自学习", icon: BrainCircuit },
+interface NavSubItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+type NavItem =
+  | {
+      type: "link";
+      href: string;
+      label: string;
+      icon: LucideIcon;
+    }
+  | {
+      type: "group";
+      id: string;
+      label: string;
+      icon: LucideIcon;
+      children: NavSubItem[];
+    };
+
+const NAV_ITEMS: NavItem[] = [
+  { type: "link", href: "/", label: "概览", icon: LayoutDashboard },
+  { type: "link", href: "/positions", label: "仓位与交易台", icon: Layers },
+  { type: "link", href: "/trades", label: "交易历史记录", icon: History },
+  { type: "link", href: "/pnl", label: "盈亏归因分析", icon: TrendingUp },
+  { type: "link", href: "/accounts", label: "帐号管理", icon: Wallet },
+  { type: "link", href: "/api-keys", label: "交易所密钥保险箱", icon: KeyRound },
+  { type: "link", href: "/risk", label: "帐号风控管理", icon: ShieldAlert },
+  { type: "link", href: "/strategies", label: "策略与参数进化", icon: Cpu },
+  { type: "link", href: "/hft-macro", label: "高频套利与财报宏观", icon: Radar },
+  { type: "link", href: "/ai-lab", label: "AI 决策", icon: BrainCircuit },
+  {
+    type: "group",
+    id: "settings",
+    label: "设置",
+    icon: Settings,
+    children: [
+      {
+        href: "/settings/ai-models",
+        label: "AI 大模型接入配置",
+        icon: Bot,
+      },
+    ],
+  },
 ];
 
 const SIDEBAR_STORAGE_KEY = "prism_sidebar_collapsed";
+const SIDEBAR_GROUPS_STORAGE_KEY = "prism_sidebar_expanded_groups";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -87,6 +127,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [tickers, setTickers] = useState<Ticker[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    (): Record<string, boolean> =>
+      pathname.startsWith("/settings") ? { settings: true } : {}
+  );
   const [cmdOpen, setCmdOpen] = useState(false);
   const [killing, setKilling] = useState(false);
 
@@ -97,7 +141,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
         setCollapsed(true);
       }
+      const rawGroups = localStorage.getItem(SIDEBAR_GROUPS_STORAGE_KEY);
+      if (rawGroups) {
+        const parsed = JSON.parse(rawGroups) as Record<string, boolean>;
+        if (parsed && typeof parsed === "object") {
+          setExpandedGroups((prev) => ({ ...parsed, ...prev }));
+        }
+      }
     } catch {}
+  }, []);
+
+  useEffect(() => {
+    for (const item of NAV_ITEMS) {
+      if (
+        item.type === "group" &&
+        item.children.some((child) => pathname.startsWith(child.href))
+      ) {
+        setExpandedGroups((prev) =>
+          prev[item.id] ? prev : { ...prev, [item.id]: true }
+        );
+      }
+    }
+  }, [pathname]);
+
+  const toggleNavGroup = useCallback((groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try {
+        localStorage.setItem(SIDEBAR_GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   }, []);
 
   const toggleSidebar = useCallback(() => {
@@ -252,6 +326,255 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+
+          if (item.type === "group") {
+            const hasActiveChild = item.children.some((child) =>
+              pathname.startsWith(child.href)
+            );
+            const isExpanded = Boolean(expandedGroups[item.id]);
+
+            if (isCollapsed) {
+              return (
+                <DropdownMenu key={item.id}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={item.label}
+                          className={cn(
+                            "group relative mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
+                            hasActiveChild
+                              ? "font-semibold text-accent-foreground"
+                              : "text-muted-foreground hover:bg-accent/45 hover:text-foreground"
+                          )}
+                        >
+                          {hasActiveChild && (
+                            <motion.span
+                              layoutId={`prism-sidebar-pill-${layoutScope}`}
+                              aria-hidden="true"
+                              transition={
+                                shouldReduceMotion
+                                  ? { duration: 0 }
+                                  : { type: "spring", stiffness: 380, damping: 30 }
+                              }
+                              className="pointer-events-none absolute inset-0 rounded-xl border border-border bg-accent shadow-2xs"
+                            />
+                          )}
+                          <motion.span
+                            whileTap={!shouldReduceMotion ? { scale: 0.96 } : undefined}
+                            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                            className="relative z-10 flex items-center justify-center"
+                          >
+                            <Icon
+                              aria-hidden="true"
+                              className={cn(
+                                "h-4 w-4 shrink-0 transition-colors",
+                                hasActiveChild
+                                  ? "text-sky-600 dark:text-sky-400"
+                                  : "text-muted-foreground group-hover:text-foreground"
+                              )}
+                            />
+                          </motion.span>
+                        </button>
+                      </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" sideOffset={8} className="text-xs">
+                      <span className="font-medium">{item.label}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent
+                    side="right"
+                    align="start"
+                    sideOffset={10}
+                    className="w-52"
+                  >
+                    <DropdownMenuLabel className="text-xs">
+                      {item.label}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {item.children.map((child) => {
+                      const ChildIcon = child.icon;
+                      const childActive = pathname.startsWith(child.href);
+                      return (
+                        <DropdownMenuItem
+                          key={child.href}
+                          onClick={() => {
+                            router.push(child.href);
+                            onNavigate?.();
+                          }}
+                          className={cn(
+                            "cursor-pointer text-xs",
+                            childActive && "bg-accent font-semibold text-accent-foreground"
+                          )}
+                        >
+                          <ChildIcon
+                            aria-hidden="true"
+                            className={cn(
+                              "mr-2 h-3.5 w-3.5",
+                              childActive
+                                ? "text-sky-600 dark:text-sky-400"
+                                : "text-muted-foreground"
+                            )}
+                          />
+                          {child.label}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              );
+            }
+
+            const panelId = `sidebar-group-${item.id}-${layoutScope}`;
+
+            return (
+              <div key={item.id} className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => toggleNavGroup(item.id)}
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
+                  className={cn(
+                    "group relative flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
+                    hasActiveChild
+                      ? "font-semibold text-accent-foreground"
+                      : "text-muted-foreground hover:bg-accent/45 hover:text-foreground"
+                  )}
+                >
+                  {hasActiveChild && !isExpanded && (
+                    <motion.span
+                      layoutId={`prism-sidebar-pill-${layoutScope}`}
+                      aria-hidden="true"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 380, damping: 30 }
+                      }
+                      className="pointer-events-none absolute inset-0 rounded-xl border border-border bg-accent shadow-2xs"
+                    />
+                  )}
+                  <motion.span
+                    whileHover={!shouldReduceMotion ? { x: 2 } : undefined}
+                    whileTap={!shouldReduceMotion ? { scale: 0.98 } : undefined}
+                    transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                    className="relative z-10 flex min-w-0 items-center gap-3"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-colors",
+                        hasActiveChild
+                          ? "text-sky-600 dark:text-sky-400"
+                          : "text-muted-foreground group-hover:text-foreground"
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </motion.span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      "relative z-10 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                      isExpanded ? "rotate-0" : "-rotate-90"
+                    )}
+                  />
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      id={panelId}
+                      initial={
+                        shouldReduceMotion
+                          ? { opacity: 1 }
+                          : { height: 0, opacity: 0 }
+                      }
+                      animate={
+                        shouldReduceMotion
+                          ? { opacity: 1 }
+                          : { height: "auto", opacity: 1 }
+                      }
+                      exit={
+                        shouldReduceMotion
+                          ? { opacity: 0 }
+                          : { height: 0, opacity: 0 }
+                      }
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                      }
+                      className="overflow-hidden"
+                    >
+                      <div className="ml-5 mt-1 space-y-0.5 border-l border-sidebar-border/80 pl-2.5 pb-1">
+                        {item.children.map((child) => {
+                          const ChildIcon = child.icon;
+                          const childActive = pathname.startsWith(child.href);
+                          return (
+                            <Link
+                              key={child.href}
+                              href={child.href}
+                              onClick={onNavigate}
+                              aria-current={childActive ? "page" : undefined}
+                              className={cn(
+                                "group relative flex items-center rounded-lg px-2.5 py-2 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
+                                childActive
+                                  ? "font-semibold text-accent-foreground"
+                                  : "text-muted-foreground hover:bg-accent/45 hover:text-foreground"
+                              )}
+                            >
+                              {childActive && (
+                                <motion.span
+                                  layoutId={`prism-sidebar-pill-${layoutScope}`}
+                                  aria-hidden="true"
+                                  transition={
+                                    shouldReduceMotion
+                                      ? { duration: 0 }
+                                      : {
+                                          type: "spring",
+                                          stiffness: 380,
+                                          damping: 30,
+                                        }
+                                  }
+                                  className="pointer-events-none absolute inset-0 rounded-lg border border-border bg-accent shadow-2xs"
+                                />
+                              )}
+                              <motion.span
+                                whileHover={
+                                  !shouldReduceMotion ? { x: 2 } : undefined
+                                }
+                                whileTap={
+                                  !shouldReduceMotion ? { scale: 0.98 } : undefined
+                                }
+                                transition={{
+                                  type: "spring",
+                                  stiffness: 420,
+                                  damping: 28,
+                                }}
+                                className="relative z-10 flex min-w-0 items-center gap-2.5"
+                              >
+                                <ChildIcon
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "h-3.5 w-3.5 shrink-0 transition-colors",
+                                    childActive
+                                      ? "text-sky-600 dark:text-sky-400"
+                                      : "text-muted-foreground group-hover:text-foreground"
+                                  )}
+                                />
+                                <span className="truncate">{child.label}</span>
+                              </motion.span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          }
+
           const active =
             item.href === "/"
               ? pathname === "/"
@@ -328,6 +651,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:border focus:border-border focus:bg-background focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-foreground focus:shadow-lg"
+      >
+        跳转至主内容
+      </a>
       {/* Desktop Collapsible Architectural Sidebar */}
       <aside
         className={cn(
@@ -407,7 +736,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400"
                 aria-hidden="true"
               />
-              <div className="flex items-center gap-1.5 overflow-x-auto py-1">
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-1">
                 {featuredTickers.map((tk) => {
                   const meta = getExchangeMeta(tk.exchange);
                   const up = tk.change_24h_pct >= 0;
@@ -460,7 +789,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="打开全局快捷命令面板"
-              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border bg-muted/50 px-2.5 text-xs text-muted-foreground transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
+              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border bg-muted/50 px-2.5 text-xs text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25"
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">快捷指令…</span>
@@ -528,7 +857,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/ai-lab")}>
                   <BrainCircuit className="mr-2 h-4 w-4" aria-hidden="true" />
-                  AI 回放与模型配置
+                  AI 决策
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => router.push("/settings/ai-models")}
+                >
+                  <Bot className="mr-2 h-4 w-4" aria-hidden="true" />
+                  AI 大模型接入配置
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -543,7 +878,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 lg:p-7">{children}</main>
+        <main id="main-content" className="min-w-0 flex-1 overflow-x-clip p-3.5 sm:p-5 md:p-6 lg:p-7">
+          {children}
+        </main>
       </div>
     </div>
   );

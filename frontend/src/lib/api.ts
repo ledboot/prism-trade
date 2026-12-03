@@ -181,6 +181,28 @@ export function formatDateTime(iso?: string | null): string {
   });
 }
 
+export function formatDuration(totalSeconds?: number | null): string {
+  if (totalSeconds === undefined || totalSeconds === null || Number.isNaN(totalSeconds)) {
+    return "-";
+  }
+  const secs = Math.max(0, Math.floor(totalSeconds));
+  if (secs < 60) return `${secs}秒`;
+  const days = Math.floor(secs / 86400);
+  const hours = Math.floor((secs % 86400) / 3600);
+  const minutes = Math.floor((secs % 3600) / 60);
+  const remSecs = secs % 60;
+  if (days > 0) {
+    if (hours > 0 && minutes > 0) return `${days}天${hours}小时${minutes}分`;
+    if (hours > 0) return `${days}天${hours}小时`;
+    if (minutes > 0) return `${days}天${minutes}分`;
+    return `${days}天`;
+  }
+  if (hours > 0) {
+    return minutes > 0 ? `${hours}小时${minutes}分` : `${hours}小时`;
+  }
+  return remSecs > 0 ? `${minutes}分${remSecs}秒` : `${minutes}分`;
+}
+
 export function regimeLabel(regime: string): { text: string; cls: string } {
   switch (regime) {
     case "trending_up":

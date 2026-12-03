@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -12,8 +13,11 @@ import (
 	"github.com/prism-trade/backend/internal/ai"
 	"github.com/prism-trade/backend/internal/config"
 	"github.com/prism-trade/backend/internal/db"
+	"github.com/prism-trade/backend/internal/events"
 	"github.com/prism-trade/backend/internal/exchange"
+	"github.com/prism-trade/backend/internal/hft"
 	"github.com/prism-trade/backend/internal/indicators"
+	"github.com/prism-trade/backend/internal/macro"
 	"github.com/prism-trade/backend/internal/models"
 	"github.com/prism-trade/backend/internal/risk"
 )
@@ -23,23 +27,37 @@ type Broadcaster interface {
 }
 
 type Coordinator struct {
-	Repo        *db.Repository
-	ExchangeMgr *exchange.Manager
-	RiskEngine  *risk.Engine
-	AIClient    *ai.LLMClient
-	Hub         Broadcaster
+	Repo         *db.Repository
+	ExchangeMgr  *exchange.Manager
+	RiskEngine   *risk.Engine
+	AIClient     *ai.LLMClient
+	Hub          Broadcaster
+	MacroSvc     *macro.Service
+	HFTEngine    *hft.Engine
+	EventFeeds   *events.FeedHub
+	ShockDet     *events.ShockDetector
+	ChangeDet    *events.MacroEarningsChangeDetector
+	WebhookToken string
 
-	mu          sync.Mutex
-	symCursor   int
+	mu                 sync.Mutex
+	symCursor          int
+	newsAICooldown     map[string]time.Time
+	lastBurstRefreshAt time.Time
 }
 
 func NewCoordinator(repo *db.Repository, exMgr *exchange.Manager, riskEng *risk.Engine, aiClient *ai.LLMClient, hub Broadcaster) *Coordinator {
 	return &Coordinator{
-		Repo:        repo,
-		ExchangeMgr: exMgr,
-		RiskEngine:  riskEng,
-		AIClient:    aiClient,
-		Hub:         hub,
+		Repo:           repo,
+		ExchangeMgr:    exMgr,
+		RiskEngine:     riskEng,
+		AIClient:       aiClient,
+		Hub:            hub,
+		MacroSvc:       macro.NewService(),
+		HFTEngine:      hft.NewEngine(),
+		ShockDet:       events.NewShockDetector(),
+		ChangeDet:      events.NewMacroEarningsChangeDetector(),
+		WebhookToken:   "prism-free-webhook-2026",
+		newsAICooldown: make(map[string]time.Time),
 	}
 }
 
@@ -85,7 +103,11 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 		posAction = "OPEN_SHORT"
 	}
 
-	execRes, err := c.ExchangeMgr.ExecuteOrder(ctx, acc, creds, req.Symbol, execSide, val.Quantity)
+	orderType := strings.ToUpper(strings.TrimSpace(req.OrderType))
+	if orderType == "" {
+		orderType = "MARKET"
+	}
+	execRes, err := c.ExchangeMgr.ExecuteOrderWithMode(ctx, acc, creds, req.Symbol, execSide, val.Quantity, orderType, 0)
 	if err != nil {
 		return nil, nil, val, fmt.Errorf("exchange execution failed: %w", err)
 	}
@@ -101,6 +123,8 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 		AccountID:        acc.ID,
 		StrategyID:       req.StrategyID,
 		AIDecisionID:     req.AIDecisionID,
+		HedgeGroupID:     req.HedgeGroupID,
+		HedgeLegRole:     req.HedgeLegRole,
 		Exchange:         acc.Exchange,
 		Symbol:           req.Symbol,
 		MarketType:       acc.MarketType,
@@ -112,6 +136,7 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 		LiquidationPrice: val.LiquidationPrice,
 		MarginUsed:       margin,
 		NotionalUSD:      notional,
+		OpenFee:          execRes.Fee,
 		FeesPaid:         execRes.Fee,
 		StopLoss:         val.StopLoss,
 		TakeProfit:       val.TakeProfit,
@@ -126,7 +151,7 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 		MarketType:      acc.MarketType,
 		Side:            execSide,
 		PositionAction:  posAction,
-		OrderType:       "MARKET",
+		OrderType:       orderType,
 		Quantity:        execRes.FilledQty,
 		Price:           execRes.FillPrice,
 		NotionalUSD:     notional,
@@ -144,7 +169,11 @@ func (c *Coordinator) SubmitOrder(ctx context.Context, req models.OrderRequest) 
 	return pos, tr, val, nil
 }
 
-func (c *Coordinator) ClosePositionByID(ctx context.Context, posID, reason string) (*models.Position, *models.Trade, error) {
+func (c *Coordinator) closeSinglePositionByID(ctx context.Context, posID, reason string) (*models.Position, *models.Trade, error) {
+	return c.closeSinglePositionWithMode(ctx, posID, reason, "")
+}
+
+func (c *Coordinator) closeSinglePositionWithMode(ctx context.Context, posID, reason, orderType string) (*models.Position, *models.Trade, error) {
 	pos, err := c.Repo.GetPosition(ctx, posID)
 	if err != nil {
 		return nil, nil, err
@@ -157,33 +186,70 @@ func (c *Coordinator) ClosePositionByID(ctx context.Context, posID, reason strin
 		return nil, nil, err
 	}
 
+	if orderType == "" {
+		// Non-emergency unwind of a Delta-neutral funding-arb hedge leg uses passive Maker execution (1 bp, 0 crossing slippage)
+		isEmergency := strings.Contains(reason, "EMERGENCY_KILL_SWITCH") || strings.Contains(reason, "强平保护")
+		if pos.HedgeGroupID != nil && *pos.HedgeGroupID != "" && !isEmergency {
+			orderType = "LIMIT_MAKER"
+		} else {
+			orderType = "MARKET"
+		}
+	}
+
 	closeSide := "SELL"
 	if pos.Side == "SHORT" {
 		closeSide = "BUY"
 	}
 	creds, _ := c.Repo.GetActiveAccountCredentials(ctx, acc.ID)
-	execRes, err := c.ExchangeMgr.ExecuteOrder(ctx, acc, creds, pos.Symbol, closeSide, pos.Quantity)
+	execRes, err := c.ExchangeMgr.ExecuteOrderWithMode(ctx, acc, creds, pos.Symbol, closeSide, pos.Quantity, orderType, 0)
 	if err != nil {
 		// Fallback to mark price close if live connectivity errors during protective exit
 		px := c.ExchangeMgr.GetPrice(pos.Exchange, pos.Symbol)
+		feeRate := 0.0004
+		modeStr := acc.Mode
+		if orderType == "LIMIT_MAKER" {
+			feeRate = 0.0001
+			modeStr = "paper_maker"
+		}
 		execRes = &exchange.ExecutionResult{
 			ExchangeOrderID: "protective-close-" + pos.ID[:8],
 			FillPrice:       px,
 			FilledQty:       pos.Quantity,
-			Fee:             px * pos.Quantity * 0.0004,
+			Fee:             math.Round(px*pos.Quantity*feeRate*100) / 100,
 			FeeAsset:        "USDT",
-			Mode:            acc.Mode,
+			Mode:            modeStr,
 		}
 	}
 	if reason == "" {
 		reason = "Manual Close via Console"
 	}
 
-	closedPos, tr, err := c.Repo.ClosePosition(ctx, pos.ID, execRes.FillPrice, execRes.Fee, reason, execRes.ExchangeOrderID, execRes.Mode)
+	fundingRate := c.ExchangeMgr.GetFundingRate(pos.Exchange, pos.Symbol)
+	closedPos, tr, err := c.Repo.ClosePositionWithFunding(ctx, pos.ID, execRes.FillPrice, execRes.Fee, fundingRate, reason, execRes.ExchangeOrderID, execRes.Mode)
 	if err != nil {
 		return nil, nil, err
 	}
 	c.emit("position_closed", closedPos)
+	return closedPos, tr, nil
+}
+
+func (c *Coordinator) ClosePositionByID(ctx context.Context, posID, reason string) (*models.Position, *models.Trade, error) {
+	closedPos, tr, err := c.closeSinglePositionWithMode(ctx, posID, reason, "")
+	if err != nil {
+		return closedPos, tr, err
+	}
+	// Delta-Neutral Hedge Guard: if this position belongs to a cross-exchange hedge pair,
+	// synchronously close any remaining OPEN partner leg so no orphan directional leg ever remains.
+	if closedPos != nil && closedPos.HedgeGroupID != nil && *closedPos.HedgeGroupID != "" {
+		siblings, sErr := c.Repo.ListPositionsByHedgeGroup(ctx, *closedPos.HedgeGroupID)
+		if sErr == nil {
+			for _, sib := range siblings {
+				if sib.ID != closedPos.ID && sib.Status == "OPEN" {
+					_, _, _ = c.closeSinglePositionWithMode(ctx, sib.ID, fmt.Sprintf("跨所对冲组联动同步平仓 (%s)", reason), "")
+				}
+			}
+		}
+	}
 	return closedPos, tr, nil
 }
 
@@ -255,7 +321,18 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 	klines := c.ExchangeMgr.GetKlines(acc.Exchange, symbol)
 	indSnap := indicators.Compute(klines)
 	tk := c.ExchangeMgr.GetTicker(acc.Exchange, symbol)
-	openPositions, _ := c.Repo.ListPositions(ctx, "OPEN", "", acc.ID, 50)
+	rawOpenPositions, _ := c.Repo.ListPositions(ctx, "OPEN", "", acc.ID, 50)
+	// Isolate Delta-neutral cross-exchange hedge legs so directional AI strategies never mistake them for naked positions or close them
+	openPositions := make([]models.Position, 0, len(rawOpenPositions))
+	for _, op := range rawOpenPositions {
+		if op.HedgeGroupID != nil && *op.HedgeGroupID != "" {
+			continue
+		}
+		if op.StrategyID != nil && *op.StrategyID != "" && *op.StrategyID != strat.ID {
+			continue
+		}
+		openPositions = append(openPositions, op)
+	}
 	memories, _ := c.Repo.RetrieveRelevantMemories(ctx, acc.Exchange, symbol, indSnap.MarketRegime, 5)
 
 	var prov *models.AIProvider
@@ -264,6 +341,18 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 		prov, provKey, _ = c.Repo.GetAIProviderWithSecret(ctx, *strat.AIProviderID)
 	} else {
 		prov, provKey, _ = c.Repo.GetAIProviderWithSecret(ctx, "")
+	}
+
+	var macroPtr *models.MacroRegimeSummary
+	var earningsList []models.EarningsEvent
+	var microCtx map[string]any
+	if c.MacroSvc != nil {
+		ms := c.MacroSvc.GetMacroSummary()
+		macroPtr = &ms
+		earningsList = c.MacroSvc.GetEarningsEvents()
+	}
+	if c.HFTEngine != nil && c.MacroSvc != nil {
+		microCtx = c.HFTEngine.LookupMicroContext(c.ExchangeMgr, c.MacroSvc, acc.Exchange, symbol)
 	}
 
 	dec := c.AIClient.GenerateDecision(ctx, ai.DecisionInput{
@@ -276,6 +365,9 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 		Memories:      memories,
 		Provider:      prov,
 		ProviderKey:   provKey,
+		MacroSummary:  macroPtr,
+		Earnings:      earningsList,
+		MicroContext:  microCtx,
 	})
 
 	_ = c.Repo.TouchStrategyRun(ctx, strat.ID)
@@ -338,7 +430,15 @@ func (c *Coordinator) RunStrategyDecisionCycle(ctx context.Context, strategyID, 
 			return nil, err
 		}
 		for _, op := range openPositions {
+			if op.HedgeGroupID != nil && *op.HedgeGroupID != "" {
+				continue
+			}
 			if strings.EqualFold(op.Symbol, symbol) {
+				// Guard against premature fee-losing cuts in mid-range noise: only proactively close when locking in post-fee profit or cutting deep tail loss
+				if op.NetPnL <= 0 && op.UnrealizedPnLPct > -5.0 {
+					dec.RiskReason = fmt.Sprintf("持仓未达止损且尚未覆盖手续费 (NetPnL $%.2f)，保留硬件止损/止盈单继续跟踪", op.NetPnL)
+					break
+				}
 				if closed, _, closeErr := c.ClosePositionByID(ctx, op.ID, "AI Decision Proactive Exit"); closeErr == nil && closed != nil {
 					saved.Executed = true
 					saved.PositionID = &closed.ID
@@ -479,7 +579,8 @@ func (c *Coordinator) TickMarketAndRisk(ctx context.Context) {
 		if markPx <= 0 {
 			continue
 		}
-		updated, err := c.Repo.UpdatePositionMarkPrice(ctx, pos, markPx)
+		fundingRate := c.ExchangeMgr.GetFundingRate(pos.Exchange, pos.Symbol)
+		updated, err := c.Repo.UpdatePositionMarkPriceWithFunding(ctx, pos, markPx, fundingRate)
 		if err == nil && updated != nil {
 			pos = *updated
 		}
@@ -514,9 +615,38 @@ func (c *Coordinator) TickMarketAndRisk(ctx context.Context) {
 }
 
 func (c *Coordinator) StartBackgroundWorkers(ctx context.Context, cfg *config.Config) {
-	// Perform an initial live market refresh asynchronously right after boot
+	if cfg != nil && cfg.EventWebhookToken != "" {
+		c.WebhookToken = cfg.EventWebhookToken
+	}
+
+	// Initialize Free Real-Time Push Feeds (Tree News WS + SEC EDGAR 8-K + Yahoo RSS + Optional Alpaca WS)
+	alpKey, alpSec := "", ""
+	if cfg != nil {
+		alpKey, alpSec = cfg.AlpacaAPIKey, cfg.AlpacaAPISecret
+	}
+	c.EventFeeds = events.NewFeedHub(alpKey, alpSec, func(ev models.LiveNewsEvent) {
+		c.HandleIncomingLiveNews(ctx, ev)
+	})
+	c.EventFeeds.Start(ctx)
+
+	// Perform an initial live market, L2 order book, US equity, macro, earnings & calendar refresh right after boot
 	go func() {
 		c.TickMarketAndRisk(ctx)
+		if c.ExchangeMgr != nil {
+			c.ExchangeMgr.RefreshOrderBooks(ctx)
+		}
+		if c.MacroSvc != nil {
+			c.MacroSvc.RefreshAll(ctx)
+			sum := c.MacroSvc.GetMacroSummary()
+			earns := c.MacroSvc.GetEarningsEvents()
+			_ = c.Repo.SaveMacroSnapshot(ctx, sum)
+			_ = c.Repo.UpsertEarningsEvents(ctx, earns)
+			if c.ChangeDet != nil {
+				// Seed baseline snapshot so startup never fires stale earnings/macro triggers
+				c.ChangeDet.ObserveSnapshot(time.Now(), sum, earns, macro.DetermineUSMarketSession(time.Now()))
+			}
+		}
+		_, _ = c.SyncFreeEventCalendars(ctx)
 	}()
 
 	// 1. Market Tick + Mark-to-Market + SL/TP Risk Loop
@@ -549,9 +679,16 @@ func (c *Coordinator) StartBackgroundWorkers(ctx context.Context, cfg *config.Co
 				}
 				running := []models.Strategy{}
 				for _, s := range strategies {
-					if s.Status == "running" && s.AIEnabled {
-						running = append(running, s)
+					if s.Status != "running" || !s.AIEnabled {
+						continue
 					}
+					// Exclude dedicated HFT microstructure, cross-CEX funding arb, and event-driven macro/earnings strategies
+					// so this timer loop never places slow single-leg directional orders on top of their specialized engines!
+					switch s.StrategyType {
+					case "crypto_lead_lag", "cex_equity_rth_arb", "funding_rate_arb", "macro_earnings_ai":
+						continue
+					}
+					running = append(running, s)
 				}
 				if len(running) == 0 {
 					continue
@@ -580,6 +717,78 @@ func (c *Coordinator) StartBackgroundWorkers(ctx context.Context, cfg *config.Co
 				} else if rep != nil {
 					log.Printf("[replay-worker] auto-replayed %d positions -> grade %s, extracted %d lessons",
 						rep.TradesCount, rep.OverallGrade, rep.LessonsExtracted)
+				}
+			}
+		}
+	}()
+
+	// 4. HFT L2 Order Book + Crypto Lead-Lag + CEX US Equity RTH Loop
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if c.HFTEngine == nil {
+					continue
+				}
+				hftCfg := c.HFTEngine.GetConfig()
+				autoAny := hftCfg.AutoExecuteLeadLag || hftCfg.AutoExecuteEquityRTH || hftCfg.AutoExecuteFundingArb
+				res, err := c.RunHFTScanAndExecute(ctx, "all", autoAny, hftCfg.AllowOffHoursEquitySim)
+				if err != nil {
+					log.Printf("[hft-worker] scan warning: %v", err)
+				} else if res != nil && (res.ExecutedCount > 0 || res.FundingPairsOpened > 0 || res.ClosedConverged > 0 || res.FundingPairsClosed > 0) {
+					log.Printf("[hft-worker] HFT tick: single-exec=%d, funding-pairs-opened=%d, converged-closed=%d, funding-pairs-closed=%d",
+						res.ExecutedCount, res.FundingPairsOpened, res.ClosedConverged, res.FundingPairsClosed)
+				}
+			}
+		}
+	}()
+
+	// 5. Event-Driven Macro & Earnings Data Sync (ZERO idle AI polling! Only wakes AI when
+	//    a real Earnings Actual lands, Macro Regime/VIX/NQ/FRED shifts, or RTH market opens)
+	go func() {
+		for {
+			wait := 15 * time.Minute
+			if c.EventFeeds != nil && c.EventFeeds.IsBurstMode() {
+				wait = 2 * time.Minute
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+				c.RefreshMacroEarningsAndDispatchChanges(ctx)
+			}
+		}
+	}()
+
+	// 6. Elastic Event-Driven Catalyst Sniper Loop (2s precision heartbeat — handles early leaks & delayed releases!)
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				c.TickEventSniper(ctx)
+			}
+		}
+	}()
+
+	// 7. Hourly Free US Macro & Earnings Calendar Sync (ForexFactory + Nasdaq)
+	go func() {
+		ticker := time.NewTicker(60 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if cnt, err := c.SyncFreeEventCalendars(ctx); err == nil && cnt > 0 {
+					log.Printf("[event-calendar] synced %d scheduled macro/earnings catalysts", cnt)
 				}
 			}
 		}

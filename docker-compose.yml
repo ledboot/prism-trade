@@ -44,6 +44,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      EVENT_WEBHOOK_TOKEN: ${EVENT_WEBHOOK_TOKEN:-prism-free-webhook-2026}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     extra_hosts:

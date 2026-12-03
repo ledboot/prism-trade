@@ -22,6 +22,9 @@ type Config struct {
 	OpenAIAPIKey             string
 	OpenAIBaseURL            string
 	OpenAIModel              string
+	EventWebhookToken        string
+	AlpacaAPIKey             string
+	AlpacaAPISecret          string
 }
 
 func Load() *Config {
@@ -41,6 +44,9 @@ func Load() *Config {
 		OpenAIAPIKey:             getEnv("OPENAI_API_KEY", ""),
 		OpenAIBaseURL:            getEnv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
 		OpenAIModel:              getEnv("OPENAI_MODEL", "gpt-4o-mini"),
+		EventWebhookToken:        getEnv("EVENT_WEBHOOK_TOKEN", "prism-free-webhook-2026"),
+		AlpacaAPIKey:             getEnv("ALPACA_API_KEY", ""),
+		AlpacaAPISecret:          getEnv("ALPACA_API_SECRET", ""),
 	}
 }
 

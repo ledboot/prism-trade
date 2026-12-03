@@ -22,21 +22,43 @@ func (r *Repository) GetOverviewSummary(ctx context.Context, liveTickers []model
 		exMap[ex] = &models.ExchangeMetric{Exchange: ex}
 	}
 
-	var maxDD float64
+	// Open positions' already-incurred open fees and accrued funding are already reflected in balance_usd.
+	// Adjust displayed unrealized PnL by (-open_fee + funding_fee) so that:
+	//   initial_capital + realized_pnl + unrealized_pnl === total_equity_usd
+	openFeeByEx := map[string]float64{}
+	openFundByEx := map[string]float64{}
+	var totalOpenFees, totalOpenFunding float64
+	if openRows, qErr := r.Pool.Query(ctx, `
+		SELECT exchange,
+		       COALESCE(SUM(open_fee), 0),
+		       COALESCE(SUM(funding_fee), 0)
+		FROM positions
+		WHERE status = 'OPEN'
+		GROUP BY exchange
+	`); qErr == nil {
+		for openRows.Next() {
+			var ex string
+			var of, ff float64
+			if err := openRows.Scan(&ex, &of, &ff); err == nil {
+				openFeeByEx[ex] = of
+				openFundByEx[ex] = ff
+				totalOpenFees += of
+				totalOpenFunding += ff
+			}
+		}
+		openRows.Close()
+	}
+
 	for _, a := range accounts {
 		summary.InitialCapitalUSD += a.InitialCapital
 		summary.TotalEquityUSD += a.EquityUSD
 		summary.TotalRealizedPnL += a.RealizedPnL
 		summary.TotalUnrealizedPnL += a.UnrealizedPnL
-		summary.DailyPnLUSD += a.DailyPnL
 		summary.OpenPositionsCount += a.OpenPositions
 		if a.TradingHalted || a.Status == "halted" {
 			summary.HaltedAccountsCount++
 		} else if a.Status == "active" {
 			summary.ActiveAccountsCount++
-		}
-		if a.DrawdownPct > maxDD {
-			maxDD = a.DrawdownPct
 		}
 		if em, ok := exMap[a.Exchange]; ok {
 			em.AccountsCount++
@@ -47,26 +69,73 @@ func (r *Repository) GetOverviewSummary(ctx context.Context, liveTickers []model
 		}
 	}
 
+	for ex, em := range exMap {
+		em.UnrealizedPnL = math.Round((em.UnrealizedPnL-openFeeByEx[ex]+openFundByEx[ex])*100) / 100
+	}
+
 	summary.TotalEquityUSD = math.Round(summary.TotalEquityUSD*100) / 100
 	summary.InitialCapitalUSD = math.Round(summary.InitialCapitalUSD*100) / 100
 	summary.TotalRealizedPnL = math.Round(summary.TotalRealizedPnL*100) / 100
-	summary.TotalUnrealizedPnL = math.Round(summary.TotalUnrealizedPnL*100) / 100
-	summary.DailyPnLUSD = math.Round(summary.DailyPnLUSD*100) / 100
+	summary.TotalUnrealizedPnL = math.Round((summary.TotalUnrealizedPnL-totalOpenFees+totalOpenFunding)*100) / 100
+
+	// 24h net realized PnL directly from closed positions (includes open/close fees & funding)
+	var posDailyPnL float64
+	_ = r.Pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(realized_pnl), 0)
+		FROM positions
+		WHERE status = 'CLOSED' AND closed_at >= NOW() - INTERVAL '24 hours'
+	`).Scan(&posDailyPnL)
+	summary.DailyPnLUSD = math.Round(posDailyPnL*100) / 100
+
 	if summary.InitialCapitalUSD > 0 {
 		summary.TotalReturnPct = math.Round(((summary.TotalEquityUSD-summary.InitialCapitalUSD)/summary.InitialCapitalUSD)*10000) / 100
 	}
-	summary.MaxDrawdownPct = maxDD
 
-	// Closed position win rate & profit factor
+	// True portfolio-level Max Drawdown from full equity snapshot history + current live equity
+	peakEq := summary.InitialCapitalUSD
+	maxDD := 0.0
+	if ddRows, qErr := r.Pool.Query(ctx, `
+		SELECT equity_usd FROM pnl_snapshots WHERE account_id IS NULL ORDER BY snapshot_time ASC
+	`); qErr == nil {
+		for ddRows.Next() {
+			var eq float64
+			if err := ddRows.Scan(&eq); err == nil {
+				if eq > peakEq {
+					peakEq = eq
+				}
+				if peakEq > 0 && eq < peakEq {
+					dd := ((peakEq - eq) / peakEq) * 100.0
+					if dd > maxDD {
+						maxDD = dd
+					}
+				}
+			}
+		}
+		ddRows.Close()
+	}
+	if summary.TotalEquityUSD > peakEq {
+		peakEq = summary.TotalEquityUSD
+	}
+	if peakEq > 0 && summary.TotalEquityUSD < peakEq {
+		dd := ((peakEq - summary.TotalEquityUSD) / peakEq) * 100.0
+		if dd > maxDD {
+			maxDD = dd
+		}
+	}
+	summary.MaxDrawdownPct = math.Round(maxDD*100) / 100
+
+	// Closed position win rate, profit factor & live trade-return Sharpe ratio
 	var closedTotal, closedWins int
-	var grossWins, grossLosses float64
+	var grossWins, grossLosses, meanRetPct, stdRetPct float64
 	_ = r.Pool.QueryRow(ctx, `
 		SELECT COUNT(*),
 		       COALESCE(SUM(CASE WHEN realized_pnl > 0 THEN 1 ELSE 0 END), 0),
 		       COALESCE(SUM(CASE WHEN realized_pnl > 0 THEN realized_pnl ELSE 0 END), 0),
-		       COALESCE(ABS(SUM(CASE WHEN realized_pnl < 0 THEN realized_pnl ELSE 0 END)), 0)
+		       COALESCE(ABS(SUM(CASE WHEN realized_pnl < 0 THEN realized_pnl ELSE 0 END)), 0),
+		       COALESCE(AVG(realized_pnl_pct), 0),
+		       COALESCE(STDDEV_SAMP(realized_pnl_pct), 0)
 		FROM positions WHERE status = 'CLOSED'
-	`).Scan(&closedTotal, &closedWins, &grossWins, &grossLosses)
+	`).Scan(&closedTotal, &closedWins, &grossWins, &grossLosses, &meanRetPct, &stdRetPct)
 
 	if closedTotal > 0 {
 		summary.WinRatePct = math.Round((float64(closedWins)/float64(closedTotal))*10000) / 100
@@ -82,9 +151,12 @@ func (r *Repository) GetOverviewSummary(ctx context.Context, liveTickers []model
 	_ = r.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM learning_memories WHERE status IN ('active', 'high_priority')`).Scan(&summary.ActiveLearningRules)
 	_ = r.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM replay_reports`).Scan(&summary.TotalReplaysCount)
 
-	var avgSharpe float64
-	_ = r.Pool.QueryRow(ctx, `SELECT COALESCE(AVG(sharpe_ratio), 1.85) FROM strategies WHERE total_trades > 0`).Scan(&avgSharpe)
-	summary.SharpeRatio = math.Round(avgSharpe*100) / 100
+	if closedTotal >= 2 && stdRetPct > 0 {
+		scale := math.Sqrt(math.Min(float64(closedTotal), 252.0))
+		summary.SharpeRatio = math.Round((meanRetPct/stdRetPct)*scale*100) / 100
+	} else {
+		summary.SharpeRatio = 0
+	}
 
 	// Per-exchange trade counts & win rates
 	rows, err := r.Pool.Query(ctx, `
@@ -234,6 +306,27 @@ func (r *Repository) GetPnLAnalytics(ctx context.Context) (*models.PnLAnalytics,
 	}
 
 	analytics.ByStrategy, _ = r.ListStrategies(ctx)
-	analytics.ByAccount, _ = r.ListAccounts(ctx, "")
+	byAcc, _ := r.ListAccounts(ctx, "")
+	// Align per-account unrealized PnL on PnL Analytics with net unrealized PnL (-open_fee + funding_fee)
+	openAdjByAcc := map[string]float64{}
+	if accRows, qErr := r.Pool.Query(ctx, `
+		SELECT account_id::text, COALESCE(SUM(funding_fee - open_fee), 0)
+		FROM positions
+		WHERE status = 'OPEN'
+		GROUP BY account_id
+	`); qErr == nil {
+		for accRows.Next() {
+			var accID string
+			var adj float64
+			if err := accRows.Scan(&accID, &adj); err == nil {
+				openAdjByAcc[accID] = adj
+			}
+		}
+		accRows.Close()
+	}
+	for i := range byAcc {
+		byAcc[i].UnrealizedPnL = math.Round((byAcc[i].UnrealizedPnL+openAdjByAcc[byAcc[i].ID])*100) / 100
+	}
+	analytics.ByAccount = byAcc
 	return analytics, nil
 }

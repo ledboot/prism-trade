@@ -97,6 +97,25 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/memories", s.Auth.Middleware(s.handleCreateMemory))
 	mux.HandleFunc("PUT /api/v1/ai/memories/{id}", s.Auth.Middleware(s.handleUpdateMemory))
 
+	// HFT Microstructure (Crypto Lead-Lag + CEX US Equities RTH + Cross-CEX Funding Arb) & US Macro/Earnings AI
+	mux.HandleFunc("GET /api/v1/hft/overview", s.Auth.Middleware(s.handleHFTOverview))
+	mux.HandleFunc("POST /api/v1/hft/config", s.Auth.Middleware(s.handleUpdateHFTConfig))
+	mux.HandleFunc("POST /api/v1/hft/scan", s.Auth.Middleware(s.handleTriggerHFTScan))
+	mux.HandleFunc("POST /api/v1/hft/funding-arb/execute", s.Auth.Middleware(s.handleExecuteFundingArbSymbol))
+	mux.HandleFunc("POST /api/v1/hft/funding-pairs/{groupId}/close", s.Auth.Middleware(s.handleCloseFundingHedgePair))
+	mux.HandleFunc("GET /api/v1/macro/overview", s.Auth.Middleware(s.handleMacroOverview))
+	mux.HandleFunc("POST /api/v1/macro/refresh", s.Auth.Middleware(s.handleMacroRefresh))
+	mux.HandleFunc("POST /api/v1/macro/ai-execute", s.Auth.Middleware(s.handleMacroAIExecute))
+
+	// Event-Driven Catalyst Sniper & Free Real-Time Push Feeds (Tree News WS / SEC 8-K / ForexFactory / Yahoo RSS / Webhook)
+	mux.HandleFunc("GET /api/v1/events/overview", s.Auth.Middleware(s.handleEventsOverview))
+	mux.HandleFunc("POST /api/v1/events/catalysts", s.Auth.Middleware(s.handleCreateCatalyst))
+	mux.HandleFunc("DELETE /api/v1/events/catalysts/{id}", s.Auth.Middleware(s.handleDeleteCatalyst))
+	mux.HandleFunc("POST /api/v1/events/catalysts/{id}/arm", s.Auth.Middleware(s.handleArmCatalyst))
+	mux.HandleFunc("POST /api/v1/events/catalysts/{id}/trigger", s.Auth.Middleware(s.handleTriggerCatalyst))
+	mux.HandleFunc("POST /api/v1/events/sync-calendar", s.Auth.Middleware(s.handleSyncEventCalendars))
+	mux.HandleFunc("POST /api/v1/events/webhook", s.handleInboundEventWebhook)
+
 	return withCORS(mux)
 }
 
@@ -488,10 +507,43 @@ func (s *Server) handleClosePosition(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListTrades(w http.ResponseWriter, r *http.Request) {
-	ex := r.URL.Query().Get("exchange")
-	accID := r.URL.Query().Get("account_id")
-	sym := r.URL.Query().Get("symbol")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	q := r.URL.Query()
+	ex := q.Get("exchange")
+	accID := q.Get("account_id")
+	sym := q.Get("symbol")
+
+	if q.Has("page") || q.Has("page_size") {
+		page, _ := strconv.Atoi(q.Get("page"))
+		if page < 1 {
+			page = 1
+		}
+		pageSize, _ := strconv.Atoi(q.Get("page_size"))
+		if pageSize <= 0 {
+			pageSize = 20
+		}
+		if pageSize > 200 {
+			pageSize = 200
+		}
+		items, total, err := s.Repo.ListTradesPaged(r.Context(), ex, accID, sym, page, pageSize)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		totalPages := 1
+		if total > 0 {
+			totalPages = (total + pageSize - 1) / pageSize
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"items":       items,
+			"total":       total,
+			"page":        page,
+			"page_size":   pageSize,
+			"total_pages": totalPages,
+		})
+		return
+	}
+
+	limit, _ := strconv.Atoi(q.Get("limit"))
 	list, err := s.Repo.ListTrades(r.Context(), ex, accID, sym, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

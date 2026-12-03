@@ -39,6 +39,9 @@ func main() {
 	if err := repo.SeedInitialData(ctx, cfg, exMgr.GetPrice); err != nil {
 		log.Printf("[warn] seed initial data warning: %v", err)
 	}
+	if err := repo.EnsureHFTStrategiesSeeded(ctx); err != nil {
+		log.Printf("[warn] seed HFT/Macro strategies warning: %v", err)
+	}
 
 	riskEng := risk.NewEngine(repo)
 	aiClient := ai.NewLLMClient()

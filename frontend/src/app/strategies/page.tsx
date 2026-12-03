@@ -112,7 +112,7 @@ export default function StrategiesPage() {
           symbols,
           timeframe: form.timeframe,
           strategy_type: form.strategy_type,
-          ai_enabled: true,
+          ai_enabled: form.strategy_type !== "funding_rate_arb",
           replay_interval_min: Number(form.replay_interval_min),
           auto_evolve: form.auto_evolve,
           system_prompt: form.system_prompt,
@@ -129,6 +129,22 @@ export default function StrategiesPage() {
   const handleTriggerDecision = async (strat: Strategy) => {
     setRunningId(strat.id);
     try {
+      if (strat.strategy_type === "funding_rate_arb") {
+        const res = await apiFetch<{
+          funding_pairs_opened?: number;
+          funding_pairs_closed?: number;
+        }>("/hft/scan", {
+          method: "POST",
+          body: JSON.stringify({ mode: "funding_arb", execute: true }),
+        });
+        toast.success(
+          `跨所双腿套息扫描完成：新开 ${res.funding_pairs_opened || 0} 组 · 收敛平仓 ${
+            res.funding_pairs_closed || 0
+          } 组`
+        );
+        loadAll();
+        return;
+      }
       const dec = await apiFetch<AIDecision>(`/strategies/${strat.id}/decide`, {
         method: "POST",
         body: JSON.stringify({}),
@@ -195,7 +211,7 @@ export default function StrategiesPage() {
           eyebrow="LIVE AI DECISION OUTPUT"
           className="p-5"
         >
-          <div className="-mt-4">
+          <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-bold text-foreground">
                 <Sparkles
@@ -321,7 +337,7 @@ export default function StrategiesPage() {
               </div>
             </CardContent>
 
-            <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 text-xs">
+            <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 py-3.5 text-xs">
               <div className="flex flex-wrap items-center gap-3.5 font-mono tabular-nums">
                 <span className="text-muted-foreground">
                   胜率{" "}
@@ -366,7 +382,11 @@ export default function StrategiesPage() {
                   onClick={() => handleTriggerDecision(st)}
                 >
                   <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                  {runningId === st.id ? "AI 推理中…" : "立即执行 AI 决策"}
+                  {runningId === st.id
+                    ? "执行中…"
+                    : st.strategy_type === "funding_rate_arb"
+                    ? "扫描并执行双腿套利"
+                    : "立即执行 AI 决策"}
                 </MetalButton>
               </div>
             </CardFooter>
@@ -456,7 +476,7 @@ export default function StrategiesPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreate} className="space-y-4.5 text-xs">
+          <form onSubmit={handleCreate} className="space-y-5 text-xs">
             <div>
               <Label htmlFor="st-name">策略名称</Label>
               <Input
@@ -511,6 +531,18 @@ export default function StrategiesPage() {
                     </SelectItem>
                     <SelectItem value="breakout_momentum" className="text-xs">
                       突破动量策略
+                    </SelectItem>
+                    <SelectItem value="crypto_lead_lag" className="text-xs">
+                      Crypto 跨所 Lead-Lag（做市 / Taker）
+                    </SelectItem>
+                    <SelectItem value="cex_equity_rth_arb" className="text-xs">
+                      CEX 美股 · RTH 跨市场做市 / 套利
+                    </SelectItem>
+                    <SelectItem value="macro_earnings_ai" className="text-xs">
+                      美股财报 & 宏观数据 AI 事件驱动
+                    </SelectItem>
+                    <SelectItem value="funding_rate_arb" className="text-xs">
+                      跨交易所多空对冲 · 资金费率套利
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -576,7 +608,7 @@ export default function StrategiesPage() {
               </span>
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

@@ -208,7 +208,7 @@ func (r *Repository) CreateAccount(ctx context.Context, in models.TradingAccount
 	}
 
 	maxLev := 5.0
-	defaultWhitelist := `["BTC/USDT","ETH/USDT","SOL/USDT","BNB/USDT"]`
+	defaultWhitelist := `["BTC/USDT","ETH/USDT","SOL/USDT","BNB/USDT","NVDA/USDT","TSLA/USDT","AAPL/USDT","MSFT/USDT","COIN/USDT","MSTR/USDT","QQQ/USDT","SPY/USDT"]`
 	if in.MarketType == "spot" || in.Exchange == "upbit" {
 		maxLev = 1.0
 		if in.Exchange == "upbit" {
@@ -286,8 +286,10 @@ func (r *Repository) RecalculateAccountMargins(ctx context.Context, accountID st
 	var dailyPnL float64
 	_ = r.Pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(realized_pnl), 0)
-		FROM trades
-		WHERE account_id = $1::uuid AND executed_at >= NOW() - INTERVAL '24 hours'
+		FROM positions
+		WHERE account_id = $1::uuid
+		  AND status = 'CLOSED'
+		  AND closed_at >= NOW() - INTERVAL '24 hours'
 	`, accountID).Scan(&dailyPnL)
 
 	_, err = r.Pool.Exec(ctx, `
@@ -646,6 +648,105 @@ func (r *Repository) ResolveRiskEvent(ctx context.Context, eventID string) error
 
 // ==================== POSITIONS & TRADES ====================
 
+func enrichPositionEconomics(p *models.Position) {
+	if p == nil {
+		return
+	}
+	if p.Status == "OPEN" && p.OpenFee == 0 && p.FeesPaid > 0 {
+		p.OpenFee = p.FeesPaid
+	}
+	if p.Status == "CLOSED" && p.OpenFee == 0 && p.CloseFee == 0 && p.FeesPaid > 0 {
+		p.OpenFee = math.Round((p.FeesPaid/2.0)*10000) / 10000
+		p.CloseFee = math.Round((p.FeesPaid-p.OpenFee)*10000) / 10000
+	}
+
+	refPx := p.MarkPrice
+	if p.Status == "CLOSED" && p.ExitPrice > 0 {
+		refPx = p.ExitPrice
+	}
+	var gross float64
+	if refPx > 0 && p.EntryPrice > 0 && p.Quantity > 0 {
+		if p.Side == "LONG" {
+			gross = (refPx - p.EntryPrice) * p.Quantity
+		} else {
+			gross = (p.EntryPrice - refPx) * p.Quantity
+		}
+	}
+	p.GrossPnL = math.Round(gross*100) / 100
+	p.OpenFee = math.Round(p.OpenFee*10000) / 10000
+	p.CloseFee = math.Round(p.CloseFee*10000) / 10000
+	p.FundingFee = math.Round(p.FundingFee*10000) / 10000
+	p.FeesPaid = math.Round((p.OpenFee+p.CloseFee)*10000) / 10000
+
+	if p.Status == "OPEN" {
+		curNotional := p.NotionalUSD
+		if p.MarkPrice > 0 && p.Quantity > 0 {
+			curNotional = p.MarkPrice * p.Quantity
+		}
+		closeFeeRate := 0.0004
+		if p.HedgeGroupID != nil && *p.HedgeGroupID != "" {
+			closeFeeRate = 0.0001
+		}
+		p.EstimatedCloseFee = math.Round(curNotional*closeFeeRate*10000) / 10000
+		net := gross - p.OpenFee - p.EstimatedCloseFee + p.FundingFee
+		p.NetPnL = math.Round(net*100) / 100
+		if p.MarginUsed > 0 {
+			p.NetPnLPct = math.Round((net/p.MarginUsed)*10000) / 100
+		}
+	} else {
+		p.EstimatedCloseFee = 0
+		net := gross - p.OpenFee - p.CloseFee + p.FundingFee
+		if p.RealizedPnL != 0 {
+			p.NetPnL = p.RealizedPnL
+			p.NetPnLPct = p.RealizedPnLPct
+		} else {
+			p.NetPnL = math.Round(net*100) / 100
+			if p.MarginUsed > 0 {
+				p.NetPnLPct = math.Round((net/p.MarginUsed)*10000) / 100
+			}
+		}
+	}
+
+	if !p.OpenedAt.IsZero() {
+		endAt := time.Now()
+		if p.Status == "CLOSED" && p.ClosedAt != nil && !p.ClosedAt.IsZero() {
+			endAt = *p.ClosedAt
+		}
+		if endAt.After(p.OpenedAt) {
+			p.HoldingSeconds = int64(endAt.Sub(p.OpenedAt).Seconds())
+		}
+	}
+}
+
+func computeFundingDelta(pos models.Position, notional, fundingRate float64, now time.Time) float64 {
+	if strings.EqualFold(pos.MarketType, "spot") || strings.EqualFold(pos.Exchange, "upbit") {
+		return 0
+	}
+	if notional <= 0 || fundingRate == 0 {
+		return 0
+	}
+	lastAt := pos.OpenedAt
+	if pos.LastFundingAt != nil && !pos.LastFundingAt.IsZero() {
+		lastAt = *pos.LastFundingAt
+	}
+	if lastAt.IsZero() || !now.After(lastAt) {
+		return 0
+	}
+	dtHours := now.Sub(lastAt).Hours()
+	if dtHours <= 0 {
+		return 0
+	}
+	if dtHours > 48.0 {
+		dtHours = 48.0
+	}
+	// Standard 8-hour perpetual funding cycle: positive rate -> LONG pays (-), SHORT receives (+).
+	delta := notional * fundingRate * (dtHours / 8.0)
+	if pos.Side == "LONG" {
+		delta = -delta
+	}
+	return delta
+}
+
 func (r *Repository) ListPositions(ctx context.Context, status, exchange, accountID string, limit int) ([]models.Position, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -673,10 +774,12 @@ func (r *Repository) ListPositions(ctx context.Context, status, exchange, accoun
 	query := `
 		SELECT p.id::text, p.account_id::text, a.name,
 		       p.strategy_id::text, COALESCE(s.name, 'Manual / Direct'),
-		       p.ai_decision_id::text, p.exchange, p.symbol, p.market_type, p.side,
+		       p.ai_decision_id::text, p.hedge_group_id::text, COALESCE(p.hedge_leg_role, ''),
+		       p.exchange, p.symbol, p.market_type, p.side,
 		       p.leverage, p.quantity, p.entry_price, p.mark_price, p.exit_price,
 		       p.liquidation_price, p.margin_used, p.notional_usd,
 		       p.unrealized_pnl, p.unrealized_pnl_pct, p.realized_pnl, p.realized_pnl_pct,
+		       p.open_fee, p.close_fee, p.funding_fee, p.last_funding_at,
 		       p.fees_paid, p.highest_price, p.lowest_price, p.mfe_pct, p.mae_pct,
 		       p.stop_loss, p.take_profit, p.trailing_stop_pct, p.status, p.close_reason,
 		       p.replayed, p.replay_id::text, p.opened_at, p.closed_at, p.updated_at
@@ -701,16 +804,65 @@ func (r *Repository) ListPositions(ctx context.Context, status, exchange, accoun
 		var p models.Position
 		if err := rows.Scan(
 			&p.ID, &p.AccountID, &p.AccountName, &p.StrategyID, &p.StrategyName,
-			&p.AIDecisionID, &p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
+			&p.AIDecisionID, &p.HedgeGroupID, &p.HedgeLegRole,
+			&p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
 			&p.Leverage, &p.Quantity, &p.EntryPrice, &p.MarkPrice, &p.ExitPrice,
 			&p.LiquidationPrice, &p.MarginUsed, &p.NotionalUSD,
 			&p.UnrealizedPnL, &p.UnrealizedPnLPct, &p.RealizedPnL, &p.RealizedPnLPct,
+			&p.OpenFee, &p.CloseFee, &p.FundingFee, &p.LastFundingAt,
 			&p.FeesPaid, &p.HighestPrice, &p.LowestPrice, &p.MFEPct, &p.MAEPct,
 			&p.StopLoss, &p.TakeProfit, &p.TrailingStopPct, &p.Status, &p.CloseReason,
 			&p.Replayed, &p.ReplayID, &p.OpenedAt, &p.ClosedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
+		enrichPositionEconomics(&p)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *Repository) ListPositionsByHedgeGroup(ctx context.Context, groupID string) ([]models.Position, error) {
+	rows, err := r.Pool.Query(ctx, `
+		SELECT p.id::text, p.account_id::text, a.name,
+		       p.strategy_id::text, COALESCE(s.name, 'Manual / Direct'),
+		       p.ai_decision_id::text, p.hedge_group_id::text, COALESCE(p.hedge_leg_role, ''),
+		       p.exchange, p.symbol, p.market_type, p.side,
+		       p.leverage, p.quantity, p.entry_price, p.mark_price, p.exit_price,
+		       p.liquidation_price, p.margin_used, p.notional_usd,
+		       p.unrealized_pnl, p.unrealized_pnl_pct, p.realized_pnl, p.realized_pnl_pct,
+		       p.open_fee, p.close_fee, p.funding_fee, p.last_funding_at,
+		       p.fees_paid, p.highest_price, p.lowest_price, p.mfe_pct, p.mae_pct,
+		       p.stop_loss, p.take_profit, p.trailing_stop_pct, p.status, p.close_reason,
+		       p.replayed, p.replay_id::text, p.opened_at, p.closed_at, p.updated_at
+		FROM positions p
+		JOIN trading_accounts a ON a.id = p.account_id
+		LEFT JOIN strategies s ON s.id = p.strategy_id
+		WHERE p.hedge_group_id = $1::uuid
+		ORDER BY p.opened_at ASC
+	`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []models.Position{}
+	for rows.Next() {
+		var p models.Position
+		if err := rows.Scan(
+			&p.ID, &p.AccountID, &p.AccountName, &p.StrategyID, &p.StrategyName,
+			&p.AIDecisionID, &p.HedgeGroupID, &p.HedgeLegRole,
+			&p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
+			&p.Leverage, &p.Quantity, &p.EntryPrice, &p.MarkPrice, &p.ExitPrice,
+			&p.LiquidationPrice, &p.MarginUsed, &p.NotionalUSD,
+			&p.UnrealizedPnL, &p.UnrealizedPnLPct, &p.RealizedPnL, &p.RealizedPnLPct,
+			&p.OpenFee, &p.CloseFee, &p.FundingFee, &p.LastFundingAt,
+			&p.FeesPaid, &p.HighestPrice, &p.LowestPrice, &p.MFEPct, &p.MAEPct,
+			&p.StopLoss, &p.TakeProfit, &p.TrailingStopPct, &p.Status, &p.CloseReason,
+			&p.Replayed, &p.ReplayID, &p.OpenedAt, &p.ClosedAt, &p.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		enrichPositionEconomics(&p)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -721,10 +873,12 @@ func (r *Repository) GetPosition(ctx context.Context, id string) (*models.Positi
 	err := r.Pool.QueryRow(ctx, `
 		SELECT p.id::text, p.account_id::text, a.name,
 		       p.strategy_id::text, COALESCE(s.name, 'Manual / Direct'),
-		       p.ai_decision_id::text, p.exchange, p.symbol, p.market_type, p.side,
+		       p.ai_decision_id::text, p.hedge_group_id::text, COALESCE(p.hedge_leg_role, ''),
+		       p.exchange, p.symbol, p.market_type, p.side,
 		       p.leverage, p.quantity, p.entry_price, p.mark_price, p.exit_price,
 		       p.liquidation_price, p.margin_used, p.notional_usd,
 		       p.unrealized_pnl, p.unrealized_pnl_pct, p.realized_pnl, p.realized_pnl_pct,
+		       p.open_fee, p.close_fee, p.funding_fee, p.last_funding_at,
 		       p.fees_paid, p.highest_price, p.lowest_price, p.mfe_pct, p.mae_pct,
 		       p.stop_loss, p.take_profit, p.trailing_stop_pct, p.status, p.close_reason,
 		       p.replayed, p.replay_id::text, p.opened_at, p.closed_at, p.updated_at
@@ -734,10 +888,12 @@ func (r *Repository) GetPosition(ctx context.Context, id string) (*models.Positi
 		WHERE p.id = $1::uuid
 	`, id).Scan(
 		&p.ID, &p.AccountID, &p.AccountName, &p.StrategyID, &p.StrategyName,
-		&p.AIDecisionID, &p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
+		&p.AIDecisionID, &p.HedgeGroupID, &p.HedgeLegRole,
+		&p.Exchange, &p.Symbol, &p.MarketType, &p.Side,
 		&p.Leverage, &p.Quantity, &p.EntryPrice, &p.MarkPrice, &p.ExitPrice,
 		&p.LiquidationPrice, &p.MarginUsed, &p.NotionalUSD,
 		&p.UnrealizedPnL, &p.UnrealizedPnLPct, &p.RealizedPnL, &p.RealizedPnLPct,
+		&p.OpenFee, &p.CloseFee, &p.FundingFee, &p.LastFundingAt,
 		&p.FeesPaid, &p.HighestPrice, &p.LowestPrice, &p.MFEPct, &p.MAEPct,
 		&p.StopLoss, &p.TakeProfit, &p.TrailingStopPct, &p.Status, &p.CloseReason,
 		&p.Replayed, &p.ReplayID, &p.OpenedAt, &p.ClosedAt, &p.UpdatedAt,
@@ -745,6 +901,7 @@ func (r *Repository) GetPosition(ctx context.Context, id string) (*models.Positi
 	if err != nil {
 		return nil, err
 	}
+	enrichPositionEconomics(&p)
 	return &p, nil
 }
 
@@ -755,19 +912,34 @@ func (r *Repository) CreatePositionAndTrade(ctx context.Context, pos models.Posi
 	}
 	defer tx.Rollback(ctx)
 
+	openFee := pos.OpenFee
+	if openFee <= 0 {
+		openFee = pos.FeesPaid
+	}
+	if openFee <= 0 {
+		openFee = tr.Fee
+	}
+	pos.OpenFee = openFee
+	pos.FeesPaid = openFee
+
 	err = tx.QueryRow(ctx, `
 		INSERT INTO positions (
-			account_id, strategy_id, ai_decision_id, exchange, symbol, market_type, side,
+			account_id, strategy_id, ai_decision_id, hedge_group_id, hedge_leg_role,
+			exchange, symbol, market_type, side,
 			leverage, quantity, entry_price, mark_price, liquidation_price, margin_used, notional_usd,
-			fees_paid, highest_price, lowest_price, stop_loss, take_profit, trailing_stop_pct, status, opened_at
+			open_fee, close_fee, funding_fee, fees_paid, last_funding_at,
+			highest_price, lowest_price, stop_loss, take_profit, trailing_stop_pct, status, opened_at
 		) VALUES (
-			$1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7,
+			$1::uuid, $2::uuid, $3::uuid, $20::uuid, $21,
+			$4, $5, $6, $7,
 			$8, $9, $10, $11, $12, $13, $14,
-			$15, $10, $10, $16, $17, $18, 'OPEN', COALESCE($19, NOW())
+			$15, 0, 0, $15, COALESCE($19, NOW()),
+			$10, $10, $16, $17, $18, 'OPEN', COALESCE($19, NOW())
 		) RETURNING id::text, opened_at, updated_at
 	`, pos.AccountID, pos.StrategyID, pos.AIDecisionID, pos.Exchange, pos.Symbol, pos.MarketType, pos.Side,
 		pos.Leverage, pos.Quantity, pos.EntryPrice, pos.MarkPrice, pos.LiquidationPrice, pos.MarginUsed, pos.NotionalUSD,
-		pos.FeesPaid, pos.StopLoss, pos.TakeProfit, pos.TrailingStopPct, nilIfZeroTime(pos.OpenedAt)).Scan(&pos.ID, &pos.OpenedAt, &pos.UpdatedAt)
+		openFee, pos.StopLoss, pos.TakeProfit, pos.TrailingStopPct, nilIfZeroTime(pos.OpenedAt),
+		pos.HedgeGroupID, pos.HedgeLegRole).Scan(&pos.ID, &pos.OpenedAt, &pos.UpdatedAt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -818,6 +990,10 @@ func (r *Repository) CreatePositionAndTrade(ctx context.Context, pos models.Posi
 }
 
 func (r *Repository) UpdatePositionMarkPrice(ctx context.Context, pos models.Position, markPrice float64) (*models.Position, error) {
+	return r.UpdatePositionMarkPriceWithFunding(ctx, pos, markPrice, 0)
+}
+
+func (r *Repository) UpdatePositionMarkPriceWithFunding(ctx context.Context, pos models.Position, markPrice, fundingRate float64) (*models.Position, error) {
 	if markPrice <= 0 {
 		return &pos, nil
 	}
@@ -852,13 +1028,16 @@ func (r *Repository) UpdatePositionMarkPrice(ctx context.Context, pos models.Pos
 	}
 
 	newSL := pos.StopLoss
-	if pos.TrailingStopPct > 0 {
-		if pos.Side == "LONG" {
+	if pos.TrailingStopPct > 0 && pos.EntryPrice > 0 {
+		// Only activate trailing stop ratcheting after the position has achieved meaningful favorable excursion
+		// (>= 0.5x TrailingStopPct in profit), preventing a 1.5% trail from crushing a wider initial SL at 0% profit on tick #1!
+		activationMove := (pos.TrailingStopPct * 0.5) / 100.0
+		if pos.Side == "LONG" && highest >= pos.EntryPrice*(1.0+activationMove) {
 			trailCandidate := highest * (1.0 - pos.TrailingStopPct/100.0)
 			if trailCandidate > newSL {
 				newSL = math.Round(trailCandidate*10000) / 10000
 			}
-		} else {
+		} else if pos.Side == "SHORT" && lowest > 0 && lowest <= pos.EntryPrice*(1.0-activationMove) {
 			trailCandidate := lowest * (1.0 + pos.TrailingStopPct/100.0)
 			if newSL == 0 || trailCandidate < newSL {
 				newSL = math.Round(trailCandidate*10000) / 10000
@@ -866,12 +1045,18 @@ func (r *Repository) UpdatePositionMarkPrice(ctx context.Context, pos models.Pos
 		}
 	}
 
+	now := time.Now()
+	curNotional := markPrice * pos.Quantity
+	fundingDelta := computeFundingDelta(pos, curNotional, fundingRate, now)
+
 	_, err := r.Pool.Exec(ctx, `
 		UPDATE positions
 		SET mark_price = $2,
 		    notional_usd = $3,
 		    unrealized_pnl = $4,
 		    unrealized_pnl_pct = $5,
+		    funding_fee = funding_fee + $11,
+		    last_funding_at = CASE WHEN $11 <> 0 THEN $12 ELSE COALESCE(last_funding_at, opened_at) END,
 		    highest_price = $6,
 		    lowest_price = $7,
 		    mfe_pct = GREATEST(mfe_pct, $8),
@@ -879,15 +1064,29 @@ func (r *Repository) UpdatePositionMarkPrice(ctx context.Context, pos models.Pos
 		    stop_loss = $10,
 		    updated_at = NOW()
 		WHERE id = $1::uuid AND status = 'OPEN'
-	`, pos.ID, markPrice, markPrice*pos.Quantity, math.Round(pnl*100)/100, math.Round(pnlPct*100)/100,
-		highest, lowest, math.Round(mfePct*100)/100, math.Round(maePct*100)/100, newSL)
+	`, pos.ID, markPrice, curNotional, math.Round(pnl*100)/100, math.Round(pnlPct*100)/100,
+		highest, lowest, math.Round(mfePct*100)/100, math.Round(maePct*100)/100, newSL,
+		fundingDelta, now)
 	if err != nil {
 		return nil, err
 	}
+
+	if fundingDelta != 0 {
+		_, _ = r.Pool.Exec(ctx, `
+			UPDATE trading_accounts
+			SET balance_usd = balance_usd + $2, updated_at = NOW()
+			WHERE id = $1::uuid
+		`, pos.AccountID, fundingDelta)
+		pos.FundingFee += fundingDelta
+		pos.LastFundingAt = &now
+	}
+
 	pos.MarkPrice = markPrice
+	pos.NotionalUSD = curNotional
 	pos.UnrealizedPnL = math.Round(pnl*100) / 100
 	pos.UnrealizedPnLPct = math.Round(pnlPct*100) / 100
 	pos.StopLoss = newSL
+	enrichPositionEconomics(&pos)
 	return &pos, nil
 }
 
@@ -904,6 +1103,10 @@ func (r *Repository) UpdatePositionProtection(ctx context.Context, posID string,
 }
 
 func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice, closeFee float64, reason, exchangeOrderID, mode string) (*models.Position, *models.Trade, error) {
+	return r.ClosePositionWithFunding(ctx, posID, exitPrice, closeFee, 0, reason, exchangeOrderID, mode)
+}
+
+func (r *Repository) ClosePositionWithFunding(ctx context.Context, posID string, exitPrice, closeFee, fundingRate float64, reason, exchangeOrderID, mode string) (*models.Position, *models.Trade, error) {
 	pos, err := r.GetPosition(ctx, posID)
 	if err != nil {
 		return nil, nil, err
@@ -922,12 +1125,26 @@ func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice,
 		tradeSide = "BUY"
 		posAction = "CLOSE_SHORT"
 	}
-	netRealized := math.Round((grossPnL-closeFee-pos.FeesPaid)*100) / 100
-	tradeRealized := math.Round((grossPnL-closeFee)*100) / 100
+
+	now := time.Now()
+	openFee := pos.OpenFee
+	if openFee == 0 && pos.FeesPaid > 0 {
+		openFee = pos.FeesPaid
+	}
+	finalFundingDelta := computeFundingDelta(*pos, exitPrice*pos.Quantity, fundingRate, now)
+	totalFunding := pos.FundingFee + finalFundingDelta
+
+	// True position net realized PnL includes open fee, close fee, and cumulative funding cashflow.
+	netRealized := math.Round((grossPnL-openFee-closeFee+totalFunding)*100) / 100
+	// Open fee and previously accrued funding were already reflected in balance_usd,
+	// so cash delta at close applies grossPnL - closeFee + finalFundingDelta.
+	cashDeltaAtClose := math.Round((grossPnL-closeFee+finalFundingDelta)*100) / 100
 	realizedPct := 0.0
 	if pos.MarginUsed > 0 {
 		realizedPct = math.Round((netRealized/pos.MarginUsed)*10000) / 100
 	}
+
+	feesPaid := math.Round((openFee+closeFee)*10000) / 10000
 
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -935,7 +1152,6 @@ func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice,
 	}
 	defer tx.Rollback(ctx)
 
-	now := time.Now()
 	_, err = tx.Exec(ctx, `
 		UPDATE positions
 		SET status = 'CLOSED',
@@ -945,14 +1161,25 @@ func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice,
 		    unrealized_pnl_pct = 0,
 		    realized_pnl = $3,
 		    realized_pnl_pct = $4,
-		    fees_paid = fees_paid + $5,
+		    open_fee = $8,
+		    close_fee = $5,
+		    fees_paid = $10,
+		    funding_fee = $9,
+		    last_funding_at = $7,
 		    close_reason = $6,
 		    closed_at = $7,
 		    updated_at = $7
 		WHERE id = $1::uuid
-	`, pos.ID, exitPrice, netRealized, realizedPct, closeFee, reason, now)
+	`, pos.ID, exitPrice, netRealized, realizedPct, closeFee, reason, now, openFee, totalFunding, feesPaid)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	closeOrderType := "MARKET"
+	closeSlippageBps := 1.5
+	if strings.Contains(strings.ToLower(mode), "maker") {
+		closeOrderType = "LIMIT_MAKER"
+		closeSlippageBps = 0.0
 	}
 
 	tr := models.Trade{
@@ -966,14 +1193,14 @@ func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice,
 		MarketType:      pos.MarketType,
 		Side:            tradeSide,
 		PositionAction:  posAction,
-		OrderType:       "MARKET",
+		OrderType:       closeOrderType,
 		Quantity:        pos.Quantity,
 		Price:           exitPrice,
 		NotionalUSD:     math.Round(exitPrice*pos.Quantity*100) / 100,
 		Fee:             closeFee,
 		FeeAsset:        "USDT",
-		SlippageBps:     1.8,
-		RealizedPnL:     tradeRealized,
+		SlippageBps:     closeSlippageBps,
+		RealizedPnL:     netRealized,
 		Mode:            mode,
 		Notes:           reason,
 	}
@@ -1000,7 +1227,7 @@ func (r *Repository) ClosePosition(ctx context.Context, posID string, exitPrice,
 		    realized_pnl = realized_pnl + $3,
 		    updated_at = NOW()
 		WHERE id = $1::uuid
-	`, pos.AccountID, tradeRealized, netRealized)
+	`, pos.AccountID, cashDeltaAtClose, netRealized)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1042,6 +1269,22 @@ func (r *Repository) ListTrades(ctx context.Context, exchange, accountID, symbol
 	if limit <= 0 || limit > 500 {
 		limit = 150
 	}
+	items, _, err := r.ListTradesPaged(ctx, exchange, accountID, symbol, 1, limit)
+	return items, err
+}
+
+func (r *Repository) ListTradesPaged(ctx context.Context, exchange, accountID, symbol string, page, pageSize int) ([]models.Trade, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 500 {
+		pageSize = 500
+	}
+	offset := (page - 1) * pageSize
+
 	conds := []string{}
 	args := []any{}
 	idx := 1
@@ -1062,6 +1305,17 @@ func (r *Repository) ListTrades(ctx context.Context, exchange, accountID, symbol
 		idx++
 	}
 
+	whereClause := ""
+	if len(conds) > 0 {
+		whereClause = " WHERE " + strings.Join(conds, " AND ")
+	}
+
+	var total int
+	countQuery := "SELECT COUNT(*) FROM trades t" + whereClause
+	if err := r.Pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
 	query := `
 		SELECT t.id::text, t.account_id::text, a.name,
 		       t.position_id::text, t.strategy_id::text, COALESCE(s.name, 'Manual / Direct'),
@@ -1071,16 +1325,12 @@ func (r *Repository) ListTrades(ctx context.Context, exchange, accountID, symbol
 		FROM trades t
 		JOIN trading_accounts a ON a.id = t.account_id
 		LEFT JOIN strategies s ON s.id = t.strategy_id
-	`
-	if len(conds) > 0 {
-		query += " WHERE " + strings.Join(conds, " AND ")
-	}
-	query += fmt.Sprintf(" ORDER BY t.executed_at DESC LIMIT $%d", idx)
-	args = append(args, limit)
+	` + whereClause + fmt.Sprintf(" ORDER BY t.executed_at DESC LIMIT $%d OFFSET $%d", idx, idx+1)
 
-	rows, err := r.Pool.Query(ctx, query, args...)
+	queryArgs := append(append([]any{}, args...), pageSize, offset)
+	rows, err := r.Pool.Query(ctx, query, queryArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -1094,11 +1344,11 @@ func (r *Repository) ListTrades(ctx context.Context, exchange, accountID, symbol
 			&t.Side, &t.PositionAction, &t.OrderType, &t.Quantity, &t.Price, &t.NotionalUSD,
 			&t.Fee, &t.FeeAsset, &t.SlippageBps, &t.RealizedPnL, &t.Mode, &t.Notes, &t.ExecutedAt,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
 }
 
 func nilIfZeroTime(t time.Time) *time.Time {

@@ -264,7 +264,7 @@ export function HoldToConfirmButton({
               SNAPPY_SPRING
       }
       className={cn(
-        "relative inline-flex touch-none select-none items-center justify-center rounded-full border font-medium transition-colors",
+        "relative inline-flex cursor-pointer touch-none select-none items-center justify-center rounded-full border font-medium transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
         "disabled:pointer-events-none disabled:opacity-50",
         confirmed

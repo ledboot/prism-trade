@@ -21,7 +21,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/50 backdrop-blur-[3px] data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out",
       className,
     )}
     {...props}
@@ -61,13 +61,20 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
-      className={cn(sheetVariants({ side }), className)}
+      className={cn(
+        sheetVariants({ side }),
+        "overscroll-contain outline-none focus:outline-none",
+        className,
+      )}
       {...props}
     >
       {children}
-      <SheetPrimitive.Close className="absolute right-3.5 top-3.5 grid size-8 place-items-center rounded-md opacity-70 ring-offset-background transition-[opacity,background-color] hover:bg-black/[0.05] hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none dark:hover:bg-white/[0.07]">
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+      <SheetPrimitive.Close
+        aria-label="关闭侧边抽屉"
+        className="absolute right-4 top-4 grid size-8 cursor-pointer place-items-center rounded-full border border-transparent text-muted-foreground transition-[opacity,background-color,border-color,transform] duration-150 hover:border-border hover:bg-muted hover:text-foreground active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25 disabled:pointer-events-none"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">关闭</span>
       </SheetPrimitive.Close>
     </SheetPrimitive.Content>
   </SheetPortal>

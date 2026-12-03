@@ -75,8 +75,8 @@ export function MetalButton({
         className={cn(
           'inline-flex items-center justify-center gap-2 rounded-full font-medium tracking-[-0.01em] transition-[transform,background-color] duration-200 ease-out',
           // metal-fx keeps the host fill transparent so the ring frames the page surface; only the label carries the theme
-          'text-neutral-900 hover:opacity-80 active:scale-[0.97] dark:text-white',
-          'focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-60',
+          'cursor-pointer text-neutral-900 hover:opacity-85 active:scale-[0.97] dark:text-white',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/35 disabled:pointer-events-none disabled:opacity-60',
           SIZE[size],
           className,
         )}

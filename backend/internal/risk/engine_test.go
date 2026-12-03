@@ -95,4 +95,23 @@ func TestPureCheckBlocksExcessivePositionAndDrawdown(t *testing.T) {
 	if liqOK || code != "LIQUIDITY_SPREAD_TOO_WIDE" {
 		t.Fatalf("expected wide spread rejected, got ok=%v code=%s", liqOK, code)
 	}
+
+	// 5. Fee-losing micro Take-Profit / noise Stop-Loss are clamped to fee-safe minimums
+	tightRes := PureCheck(acc, rc, models.OrderRequest{
+		Symbol:      "AAPL/USDT",
+		Side:        "SHORT",
+		Leverage:    3.0,
+		NotionalUSD: 2000.0,
+		StopLoss:    351.60, // 0.028% (< 0.35% floor)
+		TakeProfit:  351.35, // 0.042% (< 0.28% fee-safe floor)
+	}, 351.50)
+	if !tightRes.Approved {
+		t.Fatalf("expected tightRes approved with clamped SL/TP, got %+v", tightRes)
+	}
+	if tightRes.TakeProfit > 351.50*(1.0-0.00279) {
+		t.Fatalf("expected SHORT TakeProfit widened beyond 28bps fee floor, got %.4f", tightRes.TakeProfit)
+	}
+	if tightRes.StopLoss < 351.50*(1.0+0.00349) {
+		t.Fatalf("expected SHORT StopLoss widened beyond 35bps noise floor, got %.4f", tightRes.StopLoss)
+	}
 }

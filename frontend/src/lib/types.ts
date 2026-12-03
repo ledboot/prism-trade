@@ -13,6 +13,7 @@ export interface User {
 export interface Ticker {
   exchange: string;
   symbol: string;
+  asset_class?: string;
   last_price: number;
   bid_price: number;
   ask_price: number;
@@ -20,8 +21,279 @@ export interface Ticker {
   high_24h: number;
   low_24h: number;
   volume_24h: number;
+  funding_rate?: number;
+  index_price?: number;
   source: string;
   updated_at: string;
+}
+
+export interface OrderBookLevel {
+  price: number;
+  quantity: number;
+}
+
+export interface OrderBookSnapshot {
+  exchange: string;
+  symbol: string;
+  asset_class: string;
+  bids: OrderBookLevel[];
+  asks: OrderBookLevel[];
+  mid_price: number;
+  micro_price: number;
+  spread_bps: number;
+  imbalance_l1: number;
+  imbalance_l5: number;
+  ofi: number;
+  ofi_zscore: number;
+  alpha_bps: number;
+  bid_depth_5_usd: number;
+  ask_depth_5_usd: number;
+  funding_rate: number;
+  index_price: number;
+  mark_price: number;
+  source: string;
+  updated_at: string;
+}
+
+export interface MarketMakingQuote {
+  bid_price: number;
+  ask_price: number;
+  reservation_price: number;
+  half_spread_bps: number;
+  inventory_skew_bps: number;
+  alpha_skew_bps: number;
+  inventory_usd: number;
+  max_inventory_usd: number;
+  mode: string;
+}
+
+export interface LeadLagSignal {
+  id: string;
+  engine_type: "crypto_lead_lag" | "cex_equity_rth_arb" | "funding_rate_arb";
+  symbol: string;
+  asset_class: string;
+  leader_exchange: string;
+  follower_exchange: string;
+  leader_mid: number;
+  leader_micro_price: number;
+  leader_ofi: number;
+  leader_alpha_bps: number;
+  follower_mid: number;
+  follower_bid: number;
+  follower_ask: number;
+  follower_spread_bps: number;
+  raw_basis_bps: number;
+  structural_basis_bps: number;
+  net_edge_bps: number;
+  funding_rate_bps: number;
+  session_state: string;
+  recommended_side: "LONG" | "SHORT" | "HOLD";
+  execution_mode: "TAKER" | "MAKER" | "MONITOR";
+  maker_quote?: MarketMakingQuote;
+  executed: boolean;
+  account_id?: string;
+  position_id?: string;
+  trade_id?: string;
+  expected_pnl_bps: number;
+  reason: string;
+  created_at: string;
+}
+
+export interface HFTConfig {
+  auto_execute_lead_lag: boolean;
+  auto_execute_equity_rth: boolean;
+  auto_execute_funding_arb: boolean;
+  auto_execute_macro_ai: boolean;
+  allow_offhours_equity_sim: boolean;
+  lead_lag_taker_edge_bps: number;
+  lead_lag_maker_edge_bps: number;
+  equity_rth_taker_edge_bps: number;
+  equity_rth_maker_edge_bps: number;
+  funding_arb_min_spread_bps: number;
+  funding_arb_exit_spread_bps: number;
+  funding_arb_target_pnl_pct: number;
+  hft_max_hold_minutes: number;
+  max_notional_per_trade_usd: number;
+  max_inventory_usd: number;
+  risk_aversion_gamma: number;
+  order_book_kappa: number;
+  lead_lag_interval_sec: number;
+  macro_ai_scan_interval_min: number;
+}
+
+export interface FundingVenueRate {
+  exchange: string;
+  market_type: "perp" | "spot";
+  funding_rate_8h: number;
+  funding_rate_bps: number;
+  annualized_apy: number;
+  mid_price: number;
+  spread_bps: number;
+  can_short: boolean;
+  is_live: boolean;
+}
+
+export interface FundingArbOpportunity {
+  symbol: string;
+  asset_class: string;
+  structure: "PERP_PERP" | "SPOT_PERP";
+  long_exchange: string;
+  long_market_type: string;
+  long_rate_bps: number;
+  long_price: number;
+  short_exchange: string;
+  short_market_type: string;
+  short_rate_bps: number;
+  short_price: number;
+  rate_spread_8h_bps: number;
+  annualized_apy: number;
+  entry_basis_bps: number;
+  round_trip_fee_bps: number;
+  break_even_hours: number;
+  actionable: boolean;
+  active_hedge_group?: string;
+  reason: string;
+  venue_rates: FundingVenueRate[];
+  updated_at: string;
+}
+
+export interface FundingHedgePair {
+  hedge_group_id: string;
+  symbol: string;
+  asset_class: string;
+  structure: "PERP_PERP" | "SPOT_PERP";
+  status: "OPEN" | "CLOSED" | "PARTIAL";
+  long_leg: Position;
+  short_leg: Position;
+  total_notional_usd: number;
+  total_margin_usd: number;
+  current_long_rate_bps: number;
+  current_short_rate_bps: number;
+  current_spread_8h_bps: number;
+  current_apy: number;
+  combined_gross_pnl: number;
+  combined_funding_fee: number;
+  combined_trading_fees: number;
+  combined_net_pnl: number;
+  combined_net_pnl_pct: number;
+  holding_seconds: number;
+  opened_at: string;
+  closed_at?: string;
+}
+
+export interface USEquityQuote {
+  ticker: string;
+  cex_symbol: string;
+  primary_price: number;
+  previous_close: number;
+  change_pct: number;
+  pre_market_price?: number;
+  post_market_price?: number;
+  session_state: string;
+  exchange_name: string;
+  source: string;
+  updated_at: string;
+}
+
+export interface MacroIndicator {
+  series_id: string;
+  name: string;
+  category: string;
+  value: number;
+  previous_value: number;
+  change: number;
+  unit: string;
+  observation_date: string;
+  impact_tag: "bullish_risk" | "bearish_risk" | "neutral";
+  source: string;
+  updated_at: string;
+}
+
+export interface MacroRegimeSummary {
+  regime: string;
+  score: number;
+  headline: string;
+  crypto_bias: string;
+  equity_bias: string;
+  vix: number;
+  es_price: number;
+  es_change_pct: number;
+  nq_price: number;
+  nq_change_pct: number;
+  fed_funds_rate: number;
+  treasury_10y: number;
+  treasury_2y: number;
+  yield_curve_10y_2y: number;
+  cpi_yoy: number;
+  unemployment_rate: number;
+  indicators: MacroIndicator[];
+  updated_at: string;
+}
+
+export interface EarningsEvent {
+  id: string;
+  symbol: string;
+  cex_symbol: string;
+  company_name: string;
+  report_date: string;
+  report_time: string;
+  fiscal_quarter: string;
+  eps_forecast: number;
+  eps_actual?: number | null;
+  surprise_pct?: number | null;
+  last_year_eps: number;
+  market_cap_str: string;
+  num_estimates: number;
+  sentiment: string;
+  source: string;
+  updated_at: string;
+}
+
+export interface HFTOverviewResponse {
+  config: HFTConfig;
+  session_state: string;
+  lead_lag_signals: LeadLagSignal[];
+  equity_rth_signals: LeadLagSignal[];
+  funding_arb_opportunities: FundingArbOpportunity[];
+  funding_hedge_pairs: FundingHedgePair[];
+  crypto_order_books: OrderBookSnapshot[];
+  equity_order_books: OrderBookSnapshot[];
+  us_equity_quotes: USEquityQuote[];
+  recent_executions: LeadLagSignal[];
+  last_scan_at: string;
+}
+
+export interface HFTScanResponse {
+  lead_lag_signals: LeadLagSignal[];
+  equity_rth_signals: LeadLagSignal[];
+  funding_arb_opportunities?: FundingArbOpportunity[];
+  funding_hedge_pairs?: FundingHedgePair[];
+  executed_signals: LeadLagSignal[];
+  executed_count: number;
+  funding_pairs_opened?: number;
+  funding_pairs_closed?: number;
+  closed_converged: number;
+  session_state: string;
+  scanned_at: string;
+}
+
+export interface MacroOverviewResponse {
+  macro_summary: MacroRegimeSummary;
+  earnings: EarningsEvent[];
+  us_equity_quotes: USEquityQuote[];
+  session_state: string;
+  recent_ai_decisions: AIDecision[];
+  auto_execute_macro_ai: boolean;
+}
+
+export interface MacroAIExecuteResponse {
+  macro_summary: MacroRegimeSummary;
+  earnings_count: number;
+  decisions: AIDecision[];
+  executed_count: number;
+  blocked_count: number;
+  scanned_symbols: string[];
+  scanned_at: string;
 }
 
 export interface Kline {
@@ -151,6 +423,8 @@ export interface Position {
   strategy_id?: string;
   strategy_name?: string;
   ai_decision_id?: string;
+  hedge_group_id?: string;
+  hedge_leg_role?: string;
   exchange: string;
   symbol: string;
   market_type: string;
@@ -167,7 +441,15 @@ export interface Position {
   unrealized_pnl_pct: number;
   realized_pnl: number;
   realized_pnl_pct: number;
+  gross_pnl: number;
+  net_pnl: number;
+  net_pnl_pct: number;
+  open_fee: number;
+  close_fee: number;
+  estimated_close_fee: number;
+  funding_fee: number;
   fees_paid: number;
+  last_funding_at?: string;
   highest_price: number;
   lowest_price: number;
   mfe_pct: number;
@@ -181,6 +463,7 @@ export interface Position {
   replay_id?: string;
   opened_at: string;
   closed_at?: string;
+  holding_seconds?: number;
 }
 
 export interface Trade {
@@ -191,6 +474,8 @@ export interface Trade {
   strategy_id?: string;
   strategy_name?: string;
   ai_decision_id?: string;
+  hedge_group_id?: string;
+  hedge_leg_role?: string;
   exchange: string;
   exchange_order_id: string;
   symbol: string;
@@ -208,6 +493,14 @@ export interface Trade {
   mode: string;
   notes: string;
   executed_at: string;
+}
+
+export interface PaginatedTradesResponse {
+  items: Trade[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface PnLSnapshot {
@@ -437,4 +730,105 @@ export interface PnLAnalytics {
   by_exchange: ExchangeMetric[];
   by_strategy: Strategy[];
   by_account: TradingAccount[];
+}
+
+export interface EventPlaybook {
+  summary_cn: string;
+  inverted_metric: boolean;
+  bullish_condition: string;
+  bearish_condition: string;
+  bullish_action: "LONG" | "HOLD" | string;
+  bearish_action: "SHORT" | "HOLD" | string;
+  preferred_symbols: string[];
+  suggested_leverage: number;
+  suggested_size_pct: number;
+  stop_loss_pct: number;
+  take_profit_pct: number;
+  trailing_stop_pct: number;
+  mm_spread_multiplier: number;
+  shock_ret_threshold_pct: number;
+  ofi_z_threshold: number;
+  surprise_min_pct: number;
+  model_name: string;
+  generated_at: string;
+}
+
+export interface ScheduledCatalyst {
+  id: string;
+  external_key?: string;
+  title: string;
+  category: "macro" | "earnings" | "custom" | string;
+  impact: "High" | "Medium" | string;
+  symbols: string[];
+  scheduled_at: string;
+  pre_arm_minutes: number;
+  grace_minutes: number;
+  forecast_str: string;
+  previous_str: string;
+  actual_str: string;
+  state:
+    | "SCHEDULED"
+    | "ARMED"
+    | "BURST_WAITING"
+    | "TRIGGERED"
+    | "POST_EVENT_AI"
+    | "COMPLETED"
+    | "EXPIRED"
+    | string;
+  playbook?: EventPlaybook;
+  trigger_source: string;
+  trigger_detail: string;
+  triggered_at?: string;
+  executed_count: number;
+  auto_execute: boolean;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LiveNewsEvent {
+  id: string;
+  source: string;
+  title: string;
+  summary: string;
+  url: string;
+  symbols: string[];
+  sentiment: "bullish" | "bearish" | "neutral" | string;
+  urgency: "critical" | "high" | "normal" | string;
+  matched_catalyst_id?: string;
+  ai_triggered: boolean;
+  executed_trades: number;
+  published_at: string;
+  received_at: string;
+}
+
+export interface FeedStatus {
+  id: string;
+  name: string;
+  protocol: string;
+  cost_tier: string;
+  connected: boolean;
+  message_count: number;
+  last_event_at?: string;
+  detail: string;
+}
+
+export interface EventsOverviewResponse {
+  catalysts: ScheduledCatalyst[];
+  live_news: LiveNewsEvent[];
+  feed_statuses: FeedStatus[];
+  burst_mode_active: boolean;
+  active_spread_boosts: Record<string, number>;
+  webhook_path: string;
+  webhook_token_hint: string;
+  server_time: string;
+}
+
+export interface CatalystTriggerResponse {
+  catalyst: ScheduledCatalyst;
+  direction: string;
+  surprise_pct: number;
+  executed_count: number;
+  decisions: AIDecision[];
+  message: string;
 }

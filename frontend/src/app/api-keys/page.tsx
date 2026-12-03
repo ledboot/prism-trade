@@ -268,7 +268,7 @@ export default function APIKeysPage() {
               </div>
             </CardContent>
 
-            <CardFooter className="flex items-center justify-end gap-2 border-t border-border pt-3.5">
+            <CardFooter className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border/80 py-3.5">
               <Button
                 variant="outline"
                 size="sm"
@@ -317,7 +317,7 @@ export default function APIKeysPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreate} className="space-y-4.5 text-xs">
+          <form onSubmit={handleCreate} className="space-y-5 text-xs">
             <div>
               <Label htmlFor="vault-acc">关联交易账户</Label>
               <Select
@@ -353,6 +353,7 @@ export default function APIKeysPage() {
               <Input
                 id="vault-apikey"
                 autoComplete="off"
+                spellCheck={false}
                 value={form.api_key}
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
                 className="font-mono"
@@ -437,7 +438,7 @@ export default function APIKeysPage() {
                       key={p}
                       onClick={() => togglePerm(p)}
                       className={cn(
-                        "rounded-xl border px-3 py-1.5 font-mono text-xs uppercase transition-all duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
+                        "cursor-pointer rounded-xl border px-3 py-1.5 font-mono text-xs uppercase transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/25",
                         active
                           ? "border-foreground bg-foreground text-background shadow-xs"
                           : "border-input bg-muted/25 text-muted-foreground hover:bg-accent hover:text-foreground"

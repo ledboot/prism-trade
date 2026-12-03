@@ -68,26 +68,30 @@ export function BeamCard({
       <div
         className={cn(
           // pulse-outside rides on this 1px border as its idle hairline
-          'w-full rounded-2xl border border-black/10 bg-white p-6 dark:border-white/12 dark:bg-neutral-950',
+          'w-full rounded-2xl border border-border/85 bg-card p-6 text-card-foreground dark:border-white/12',
           className,
         )}
       >
         {eyebrow && (
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500 dark:text-neutral-400">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
             {eyebrow}
           </p>
         )}
         {title && (
-          <h3 className="mt-2 text-[17px] font-semibold leading-6 tracking-[-0.01em] text-neutral-900 dark:text-neutral-100">
+          <h3 className="mt-2 text-[17px] font-semibold leading-6 tracking-[-0.01em] text-foreground">
             {title}
           </h3>
         )}
         {description && (
-          <p className="mt-1.5 text-sm leading-6 text-neutral-500 dark:text-neutral-400">
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
             {description}
           </p>
         )}
-        {children && <div className="mt-5">{children}</div>}
+        {children && (
+          <div className={cn((eyebrow || title || description) && 'mt-4')}>
+            {children}
+          </div>
+        )}
       </div>
     </BorderBeam>
   );

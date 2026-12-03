@@ -220,8 +220,10 @@ type Position struct {
 	AccountName      string     `json:"account_name,omitempty"`
 	StrategyID       *string    `json:"strategy_id"`
 	StrategyName     string     `json:"strategy_name,omitempty"`
-	AIDecisionID     *string    `json:"ai_decision_id"`
-	Exchange         string     `json:"exchange"`
+	AIDecisionID      *string    `json:"ai_decision_id"`
+	HedgeGroupID      *string    `json:"hedge_group_id,omitempty"`
+	HedgeLegRole      string     `json:"hedge_leg_role,omitempty"`
+	Exchange          string     `json:"exchange"`
 	Symbol           string     `json:"symbol"`
 	MarketType       string     `json:"market_type"`
 	Side             string     `json:"side"`
@@ -233,11 +235,19 @@ type Position struct {
 	LiquidationPrice float64    `json:"liquidation_price"`
 	MarginUsed       float64    `json:"margin_used"`
 	NotionalUSD      float64    `json:"notional_usd"`
-	UnrealizedPnL    float64    `json:"unrealized_pnl"`
-	UnrealizedPnLPct float64    `json:"unrealized_pnl_pct"`
-	RealizedPnL      float64    `json:"realized_pnl"`
-	RealizedPnLPct   float64    `json:"realized_pnl_pct"`
-	FeesPaid         float64    `json:"fees_paid"`
+	UnrealizedPnL     float64    `json:"unrealized_pnl"`
+	UnrealizedPnLPct  float64    `json:"unrealized_pnl_pct"`
+	RealizedPnL       float64    `json:"realized_pnl"`
+	RealizedPnLPct    float64    `json:"realized_pnl_pct"`
+	GrossPnL          float64    `json:"gross_pnl"`
+	NetPnL            float64    `json:"net_pnl"`
+	NetPnLPct         float64    `json:"net_pnl_pct"`
+	OpenFee           float64    `json:"open_fee"`
+	CloseFee          float64    `json:"close_fee"`
+	EstimatedCloseFee float64    `json:"estimated_close_fee"`
+	FundingFee        float64    `json:"funding_fee"`
+	FeesPaid          float64    `json:"fees_paid"`
+	LastFundingAt     *time.Time `json:"last_funding_at,omitempty"`
 	HighestPrice     float64    `json:"highest_price"`
 	LowestPrice      float64    `json:"lowest_price"`
 	MFEPct           float64    `json:"mfe_pct"`
@@ -247,11 +257,12 @@ type Position struct {
 	TrailingStopPct  float64    `json:"trailing_stop_pct"`
 	Status           string     `json:"status"`
 	CloseReason      string     `json:"close_reason"`
-	Replayed         bool       `json:"replayed"`
-	ReplayID         *string    `json:"replay_id"`
-	OpenedAt         time.Time  `json:"opened_at"`
-	ClosedAt         *time.Time `json:"closed_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	Replayed          bool       `json:"replayed"`
+	ReplayID          *string    `json:"replay_id"`
+	OpenedAt          time.Time  `json:"opened_at"`
+	ClosedAt          *time.Time `json:"closed_at"`
+	HoldingSeconds    int64      `json:"holding_seconds"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 type Trade struct {
@@ -351,17 +362,317 @@ type LearningMemory struct {
 }
 
 type Ticker struct {
-	Exchange   string    `json:"exchange"`
-	Symbol     string    `json:"symbol"`
-	LastPrice  float64   `json:"last_price"`
-	BidPrice   float64   `json:"bid_price"`
-	AskPrice   float64   `json:"ask_price"`
-	Change24h  float64   `json:"change_24h_pct"`
-	High24h    float64   `json:"high_24h"`
-	Low24h     float64   `json:"low_24h"`
-	Volume24h  float64   `json:"volume_24h"`
-	Source     string    `json:"source"` // "live" or "simulated"
-	UpdatedAt  time.Time `json:"updated_at"`
+	Exchange    string    `json:"exchange"`
+	Symbol      string    `json:"symbol"`
+	AssetClass  string    `json:"asset_class,omitempty"` // "crypto" or "us_equity"
+	LastPrice   float64   `json:"last_price"`
+	BidPrice    float64   `json:"bid_price"`
+	AskPrice    float64   `json:"ask_price"`
+	Change24h   float64   `json:"change_24h_pct"`
+	High24h     float64   `json:"high_24h"`
+	Low24h      float64   `json:"low_24h"`
+	Volume24h   float64   `json:"volume_24h"`
+	FundingRate float64   `json:"funding_rate,omitempty"`
+	IndexPrice  float64   `json:"index_price,omitempty"`
+	Source      string    `json:"source"` // "live" or "simulated"
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type OrderBookLevel struct {
+	Price    float64 `json:"price"`
+	Quantity float64 `json:"quantity"`
+}
+
+type OrderBookSnapshot struct {
+	Exchange      string           `json:"exchange"`
+	Symbol        string           `json:"symbol"`
+	AssetClass    string           `json:"asset_class"`
+	Bids          []OrderBookLevel `json:"bids"`
+	Asks          []OrderBookLevel `json:"asks"`
+	MidPrice      float64          `json:"mid_price"`
+	MicroPrice    float64          `json:"micro_price"`
+	SpreadBps     float64          `json:"spread_bps"`
+	ImbalanceL1   float64          `json:"imbalance_l1"`
+	ImbalanceL5   float64          `json:"imbalance_l5"`
+	OFI           float64          `json:"ofi"`
+	OFIZScore     float64          `json:"ofi_zscore"`
+	AlphaBps      float64          `json:"alpha_bps"`
+	BidDepth5USD  float64          `json:"bid_depth_5_usd"`
+	AskDepth5USD  float64          `json:"ask_depth_5_usd"`
+	FundingRate   float64          `json:"funding_rate"`
+	IndexPrice    float64          `json:"index_price"`
+	MarkPrice     float64          `json:"mark_price"`
+	Source        string           `json:"source"`
+	UpdatedAt     time.Time        `json:"updated_at"`
+}
+
+type MarketMakingQuote struct {
+	BidPrice         float64 `json:"bid_price"`
+	AskPrice         float64 `json:"ask_price"`
+	ReservationPrice float64 `json:"reservation_price"`
+	HalfSpreadBps    float64 `json:"half_spread_bps"`
+	InventorySkewBps float64 `json:"inventory_skew_bps"`
+	AlphaSkewBps     float64 `json:"alpha_skew_bps"`
+	InventoryUSD     float64 `json:"inventory_usd"`
+	MaxInventoryUSD  float64 `json:"max_inventory_usd"`
+	Mode             string  `json:"mode"` // "RTH_ANCHORED", "LEAD_LAG_SKEWED", "OFFHOURS_DEFENSIVE", "WEEKEND_INVENTORY_ONLY"
+}
+
+type LeadLagSignal struct {
+	ID                 string             `json:"id"`
+	EngineType         string             `json:"engine_type"` // "crypto_lead_lag" | "cex_equity_rth_arb"
+	Symbol             string             `json:"symbol"`
+	AssetClass         string             `json:"asset_class"`
+	LeaderExchange     string             `json:"leader_exchange"`
+	FollowerExchange   string             `json:"follower_exchange"`
+	LeaderMid          float64            `json:"leader_mid"`
+	LeaderMicroPrice   float64            `json:"leader_micro_price"`
+	LeaderOFI          float64            `json:"leader_ofi"`
+	LeaderAlphaBps     float64            `json:"leader_alpha_bps"`
+	FollowerMid        float64            `json:"follower_mid"`
+	FollowerBid        float64            `json:"follower_bid"`
+	FollowerAsk        float64            `json:"follower_ask"`
+	FollowerSpreadBps  float64            `json:"follower_spread_bps"`
+	RawBasisBps        float64            `json:"raw_basis_bps"`
+	StructuralBasisBps float64            `json:"structural_basis_bps"`
+	NetEdgeBps         float64            `json:"net_edge_bps"`
+	FundingRateBps     float64            `json:"funding_rate_bps"`
+	SessionState       string             `json:"session_state"`
+	RecommendedSide    string             `json:"recommended_side"` // "LONG" | "SHORT" | "HOLD"
+	ExecutionMode      string             `json:"execution_mode"`   // "TAKER" | "MAKER" | "MONITOR"
+	MakerQuote         *MarketMakingQuote `json:"maker_quote,omitempty"`
+	Executed           bool               `json:"executed"`
+	AccountID          *string            `json:"account_id,omitempty"`
+	PositionID         *string            `json:"position_id,omitempty"`
+	TradeID            *string            `json:"trade_id,omitempty"`
+	ExpectedPnLBps     float64            `json:"expected_pnl_bps"`
+	Reason             string             `json:"reason"`
+	CreatedAt          time.Time          `json:"created_at"`
+}
+
+type HFTConfig struct {
+	AutoExecuteLeadLag      bool    `json:"auto_execute_lead_lag"`
+	AutoExecuteEquityRTH    bool    `json:"auto_execute_equity_rth"`
+	AutoExecuteFundingArb   bool    `json:"auto_execute_funding_arb"`
+	AutoExecuteMacroAI      bool    `json:"auto_execute_macro_ai"`
+	AllowOffHoursEquitySim  bool    `json:"allow_offhours_equity_sim"`
+	LeadLagTakerEdgeBps     float64 `json:"lead_lag_taker_edge_bps"`
+	LeadLagMakerEdgeBps     float64 `json:"lead_lag_maker_edge_bps"`
+	EquityRTHTakerEdgeBps   float64 `json:"equity_rth_taker_edge_bps"`
+	EquityRTHMakerEdgeBps   float64 `json:"equity_rth_maker_edge_bps"`
+	FundingArbMinSpreadBps  float64 `json:"funding_arb_min_spread_bps"`
+	FundingArbExitSpreadBps float64 `json:"funding_arb_exit_spread_bps"`
+	FundingArbTargetPnlPct  float64 `json:"funding_arb_target_pnl_pct"`
+	HFTMaxHoldMinutes       int     `json:"hft_max_hold_minutes"`
+	MaxNotionalPerTradeUSD  float64 `json:"max_notional_per_trade_usd"`
+	MaxInventoryUSD         float64 `json:"max_inventory_usd"`
+	RiskAversionGamma       float64 `json:"risk_aversion_gamma"`
+	OrderBookKappa          float64 `json:"order_book_kappa"`
+	LeadLagIntervalSec      int     `json:"lead_lag_interval_sec"`
+	MacroAIScanIntervalMin  int     `json:"macro_ai_scan_interval_min"`
+}
+
+type FundingVenueRate struct {
+	Exchange       string  `json:"exchange"`
+	MarketType     string  `json:"market_type"` // "perp" | "spot"
+	FundingRate8h  float64 `json:"funding_rate_8h"`
+	FundingRateBps float64 `json:"funding_rate_bps"`
+	AnnualizedAPY  float64 `json:"annualized_apy"`
+	MidPrice       float64 `json:"mid_price"`
+	SpreadBps      float64 `json:"spread_bps"`
+	CanShort       bool    `json:"can_short"`
+	IsLive         bool    `json:"is_live"`
+}
+
+type FundingArbOpportunity struct {
+	Symbol           string             `json:"symbol"`
+	AssetClass       string             `json:"asset_class"`
+	Structure        string             `json:"structure"` // "PERP_PERP" | "SPOT_PERP"
+	LongExchange     string             `json:"long_exchange"`
+	LongMarketType   string             `json:"long_market_type"`
+	LongRateBps      float64            `json:"long_rate_bps"`
+	LongPrice        float64            `json:"long_price"`
+	ShortExchange    string             `json:"short_exchange"`
+	ShortMarketType  string             `json:"short_market_type"`
+	ShortRateBps     float64            `json:"short_rate_bps"`
+	ShortPrice       float64            `json:"short_price"`
+	RateSpread8hBps  float64            `json:"rate_spread_8h_bps"`
+	AnnualizedAPY    float64            `json:"annualized_apy"`
+	EntryBasisBps    float64            `json:"entry_basis_bps"`
+	RoundTripFeeBps  float64            `json:"round_trip_fee_bps"`
+	BreakEvenHours   float64            `json:"break_even_hours"`
+	Actionable       bool               `json:"actionable"`
+	ActiveHedgeGroup string             `json:"active_hedge_group,omitempty"`
+	Reason           string             `json:"reason"`
+	VenueRates       []FundingVenueRate `json:"venue_rates"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+type FundingHedgePair struct {
+	HedgeGroupID        string     `json:"hedge_group_id"`
+	Symbol              string     `json:"symbol"`
+	AssetClass          string     `json:"asset_class"`
+	Structure           string     `json:"structure"` // "PERP_PERP" | "SPOT_PERP"
+	Status              string     `json:"status"`    // "OPEN" | "CLOSED" | "PARTIAL"
+	LongLeg             Position   `json:"long_leg"`
+	ShortLeg            Position   `json:"short_leg"`
+	TotalNotionalUSD    float64    `json:"total_notional_usd"`
+	TotalMarginUSD      float64    `json:"total_margin_usd"`
+	CurrentLongRateBps  float64    `json:"current_long_rate_bps"`
+	CurrentShortRateBps float64    `json:"current_short_rate_bps"`
+	CurrentSpread8hBps  float64    `json:"current_spread_8h_bps"`
+	CurrentAPY          float64    `json:"current_apy"`
+	CombinedGrossPnL    float64    `json:"combined_gross_pnl"`
+	CombinedFundingFee  float64    `json:"combined_funding_fee"`
+	CombinedTradingFees float64    `json:"combined_trading_fees"`
+	CombinedNetPnL      float64    `json:"combined_net_pnl"`
+	CombinedNetPnLPct   float64    `json:"combined_net_pnl_pct"`
+	HoldingSeconds      int64      `json:"holding_seconds"`
+	OpenedAt            time.Time  `json:"opened_at"`
+	ClosedAt            *time.Time `json:"closed_at,omitempty"`
+}
+
+type USEquityQuote struct {
+	Ticker          string    `json:"ticker"`
+	CEXSymbol       string    `json:"cex_symbol"`
+	PrimaryPrice    float64   `json:"primary_price"`
+	PreviousClose   float64   `json:"previous_close"`
+	ChangePct       float64   `json:"change_pct"`
+	PreMarketPrice  float64   `json:"pre_market_price,omitempty"`
+	PostMarketPrice float64   `json:"post_market_price,omitempty"`
+	SessionState    string    `json:"session_state"` // "RTH" | "PRE_MARKET" | "AFTER_HOURS" | "OVERNIGHT_WEEKEND"
+	ExchangeName    string    `json:"exchange_name"`
+	Source          string    `json:"source"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type MacroIndicator struct {
+	SeriesID        string    `json:"series_id"`
+	Name            string    `json:"name"`
+	Category        string    `json:"category"` // "rates" | "inflation" | "labor" | "volatility" | "futures"
+	Value           float64   `json:"value"`
+	PreviousValue   float64   `json:"previous_value"`
+	Change          float64   `json:"change"`
+	Unit            string    `json:"unit"`
+	ObservationDate string    `json:"observation_date"`
+	ImpactTag       string    `json:"impact_tag"` // "bullish_risk" | "bearish_risk" | "neutral"
+	Source          string    `json:"source"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type MacroRegimeSummary struct {
+	Regime           string           `json:"regime"` // "goldilocks" | "risk_on" | "hawkish_tightening" | "high_vol_stress" | "neutral"
+	Score            float64          `json:"score"`  // -1.0 (very bearish risk) to +1.0 (very bullish risk)
+	Headline         string           `json:"headline"`
+	CryptoBias       string           `json:"crypto_bias"`
+	EquityBias       string           `json:"equity_bias"`
+	VIX              float64          `json:"vix"`
+	ESPrice          float64          `json:"es_price"`
+	ESChangePct      float64          `json:"es_change_pct"`
+	NQPrice          float64          `json:"nq_price"`
+	NQChangePct      float64          `json:"nq_change_pct"`
+	FedFundsRate     float64          `json:"fed_funds_rate"`
+	Treasury10Y      float64          `json:"treasury_10y"`
+	Treasury2Y       float64          `json:"treasury_2y"`
+	YieldCurve10Y2Y  float64          `json:"yield_curve_10y_2y"`
+	CPIYoY           float64          `json:"cpi_yoy"`
+	UnemploymentRate float64          `json:"unemployment_rate"`
+	Indicators       []MacroIndicator `json:"indicators"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+}
+
+type EarningsEvent struct {
+	ID            string    `json:"id"`
+	Symbol        string    `json:"symbol"`
+	CEXSymbol     string    `json:"cex_symbol"`
+	CompanyName   string    `json:"company_name"`
+	ReportDate    string    `json:"report_date"`
+	ReportTime    string    `json:"report_time"` // "BMO" | "AMC" | "TNS" | "REPORTED"
+	FiscalQuarter string    `json:"fiscal_quarter"`
+	EPSForecast   float64   `json:"eps_forecast"`
+	EPSActual     *float64  `json:"eps_actual,omitempty"`
+	SurprisePct   *float64  `json:"surprise_pct,omitempty"`
+	LastYearEPS   float64   `json:"last_year_eps"`
+	MarketCapStr  string    `json:"market_cap_str"`
+	NumEstimates  int       `json:"num_estimates"`
+	Sentiment     string    `json:"sentiment"` // "strong_beat" | "beat" | "inline" | "miss" | "strong_miss" | "upcoming"
+	Source        string    `json:"source"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// EventPlaybook is generated by AI ahead of a scheduled release (T-30m / T-45m)
+// so execution on release or early-leak requires zero LLM round-trip latency.
+type EventPlaybook struct {
+	SummaryCN             string    `json:"summary_cn"`
+	InvertedMetric        bool      `json:"inverted_metric"` // true for CPI/UNRATE/Claims where lower actual = bullish risk
+	BullishCondition      string    `json:"bullish_condition"`
+	BearishCondition      string    `json:"bearish_condition"`
+	BullishAction         string    `json:"bullish_action"` // "LONG" | "HOLD"
+	BearishAction         string    `json:"bearish_action"` // "SHORT" | "HOLD"
+	PreferredSymbols      []string  `json:"preferred_symbols"`
+	SuggestedLeverage     float64   `json:"suggested_leverage"`
+	SuggestedSizePct      float64   `json:"suggested_size_pct"`
+	StopLossPct           float64   `json:"stop_loss_pct"`
+	TakeProfitPct         float64   `json:"take_profit_pct"`
+	TrailingStopPct       float64   `json:"trailing_stop_pct"`
+	MMSpreadMultiplier    float64   `json:"mm_spread_multiplier"`
+	ShockRetThresholdPct  float64   `json:"shock_ret_threshold_pct"`
+	OFIZThreshold         float64   `json:"ofi_z_threshold"`
+	SurpriseMinPct        float64   `json:"surprise_min_pct"`
+	ModelName             string    `json:"model_name"`
+	GeneratedAt           time.Time `json:"generated_at"`
+}
+
+type ScheduledCatalyst struct {
+	ID              string         `json:"id"`
+	ExternalKey     string         `json:"external_key,omitempty"`
+	Title           string         `json:"title"`
+	Category        string         `json:"category"` // "macro" | "earnings" | "custom"
+	Impact          string         `json:"impact"`   // "High" | "Medium"
+	Symbols         []string       `json:"symbols"`
+	ScheduledAt     time.Time      `json:"scheduled_at"`
+	PreArmMinutes   int            `json:"pre_arm_minutes"`
+	GraceMinutes    int            `json:"grace_minutes"`
+	ForecastStr     string         `json:"forecast_str"`
+	PreviousStr     string         `json:"previous_str"`
+	ActualStr       string         `json:"actual_str"`
+	State           string         `json:"state"` // SCHEDULED | ARMED | BURST_WAITING | TRIGGERED | POST_EVENT_AI | COMPLETED | EXPIRED
+	Playbook        *EventPlaybook `json:"playbook,omitempty"`
+	TriggerSource   string         `json:"trigger_source"`
+	TriggerDetail   string         `json:"trigger_detail"`
+	TriggeredAt     *time.Time     `json:"triggered_at,omitempty"`
+	ExecutedCount   int            `json:"executed_count"`
+	AutoExecute     bool           `json:"auto_execute"`
+	Source          string         `json:"source"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type LiveNewsEvent struct {
+	ID                string    `json:"id"`
+	Source            string    `json:"source"` // "tree_news_ws" | "sec_edgar_8k" | "yahoo_rss" | "alpaca_ws" | "webhook"
+	Title             string    `json:"title"`
+	Summary           string    `json:"summary"`
+	URL               string    `json:"url"`
+	Symbols           []string  `json:"symbols"`
+	Sentiment         string    `json:"sentiment"` // "bullish" | "bearish" | "neutral"
+	Urgency           string    `json:"urgency"`   // "critical" | "high" | "normal"
+	MatchedCatalystID *string   `json:"matched_catalyst_id,omitempty"`
+	AITriggered       bool      `json:"ai_triggered"`
+	ExecutedTrades    int       `json:"executed_trades"`
+	PublishedAt       time.Time `json:"published_at"`
+	ReceivedAt        time.Time `json:"received_at"`
+}
+
+type FeedStatus struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	Protocol     string     `json:"protocol"` // "WebSocket" | "Atom Stream" | "RSS" | "JSON Calendar" | "Webhook"
+	CostTier     string     `json:"cost_tier"`
+	Connected    bool       `json:"connected"`
+	MessageCount int        `json:"message_count"`
+	LastEventAt  *time.Time `json:"last_event_at,omitempty"`
+	Detail       string     `json:"detail"`
 }
 
 type Kline struct {
@@ -375,18 +686,21 @@ type Kline struct {
 }
 
 type OrderRequest struct {
-	AccountID    string   `json:"account_id"`
-	StrategyID   *string  `json:"strategy_id,omitempty"`
-	AIDecisionID *string  `json:"ai_decision_id,omitempty"`
-	Symbol       string   `json:"symbol"`
-	Side         string   `json:"side"` // LONG or SHORT
-	OrderType    string   `json:"order_type"`
-	Leverage     float64  `json:"leverage"`
-	NotionalUSD  float64  `json:"notional_usd"`
-	Quantity     float64  `json:"quantity"`
-	StopLoss     float64  `json:"stop_loss"`
-	TakeProfit   float64  `json:"take_profit"`
-	Notes        string   `json:"notes"`
+	AccountID           string  `json:"account_id"`
+	StrategyID          *string `json:"strategy_id,omitempty"`
+	AIDecisionID        *string `json:"ai_decision_id,omitempty"`
+	HedgeGroupID        *string `json:"hedge_group_id,omitempty"`
+	HedgeLegRole        string  `json:"hedge_leg_role,omitempty"`
+	DisableTrailingStop bool    `json:"disable_trailing_stop,omitempty"`
+	Symbol              string  `json:"symbol"`
+	Side                string  `json:"side"` // LONG or SHORT
+	OrderType           string  `json:"order_type"`
+	Leverage            float64 `json:"leverage"`
+	NotionalUSD         float64 `json:"notional_usd"`
+	Quantity            float64 `json:"quantity"`
+	StopLoss            float64 `json:"stop_loss"`
+	TakeProfit          float64 `json:"take_profit"`
+	Notes               string  `json:"notes"`
 }
 
 type OverviewSummary struct {
