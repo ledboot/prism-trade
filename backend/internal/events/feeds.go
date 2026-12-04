@@ -576,7 +576,7 @@ var symbolKeywords = map[string]string{
 	"BITCOIN": "BTC/USDT", "BTC": "BTC/USDT",
 	"ETHEREUM": "ETH/USDT", "ETH": "ETH/USDT",
 	"SOLANA": "SOL/USDT", "SOL": "SOL/USDT",
-	"BNB": "BNB/USDT",
+	"BNB":    "BNB/USDT",
 	"NVIDIA": "NVDA/USDT", "NVDA": "NVDA/USDT",
 	"TESLA": "TSLA/USDT", "TSLA": "TSLA/USDT",
 	"APPLE": "AAPL/USDT", "AAPL": "AAPL/USDT",

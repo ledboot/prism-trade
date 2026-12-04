@@ -681,13 +681,13 @@ func (e *Engine) EvaluateFundingRateArb(exMgr *exchange.Manager, openPositions [
 		}
 
 		var (
-			bestLong       models.FundingVenueRate
-			bestShort      models.FundingVenueRate
-			bestScore      = -1e9
-			bestSpreadBps  = -1e9
-			bestBasisBps   float64
-			basisGuardOK   bool
-			found          bool
+			bestLong      models.FundingVenueRate
+			bestShort     models.FundingVenueRate
+			bestScore     = -1e9
+			bestSpreadBps = -1e9
+			bestBasisBps  float64
+			basisGuardOK  bool
+			found         bool
 		)
 
 		selectBestPair := func(enforceBasisGuard bool) {

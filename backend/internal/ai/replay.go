@@ -142,17 +142,17 @@ func (c *LLMClient) SynthesizeReplayAndEvolution(ctx context.Context, in ReplayS
 		counterfactuals = append(counterfactuals, fmt.Sprintf("回放反事实推演：若在浮盈达 +3.2%% 时将止损上移至保本位并收紧移动止损至 1.25%%，净收益预计额外增加 $%.2f", math.Max(95.0, math.Abs(netPnL)*0.22)))
 		promptPatches = append(promptPatches, "当仓位MFE超过3.2%时优先锁定半仓或收紧移动止损防止利润回吐。")
 		newMemories = append(newMemories, models.LearningMemory{
-			Category:           "exit_optimization",
-			Exchange:           exLabel,
-			Symbol:             primarySym,
-			MarketRegime:       "ALL",
-			StrategyType:       strategyTypeOrAll(in.Strategy),
-			Title:              fmt.Sprintf("回放提炼：MFE达%.1f%%区间及时启动阶梯止盈防回撤", math.Max(3.5, avgMFE)),
-			RuleContent:        fmt.Sprintf("仓位回放检测到浮盈回吐现象（平均MFE %.2f%%）：建议将ATR止盈乘数微调至 %.2f，并在突破关键阻力受阻时果断分批止盈。", avgMFE, proposed["atr_tp_multiplier"]),
+			Category:             "exit_optimization",
+			Exchange:             exLabel,
+			Symbol:               primarySym,
+			MarketRegime:         "ALL",
+			StrategyType:         strategyTypeOrAll(in.Strategy),
+			Title:                fmt.Sprintf("回放提炼：MFE达%.1f%%区间及时启动阶梯止盈防回撤", math.Max(3.5, avgMFE)),
+			RuleContent:          fmt.Sprintf("仓位回放检测到浮盈回吐现象（平均MFE %.2f%%）：建议将ATR止盈乘数微调至 %.2f，并在突破关键阻力受阻时果断分批止盈。", avgMFE, proposed["atr_tp_multiplier"]),
 			ActionableAdjustment: map[string]any{"atr_tp_multiplier": proposed["atr_tp_multiplier"], "trailing_stop_pct": 1.25},
-			ConfidenceScore:    0.83,
-			EffectivenessScore: 0.68,
-			Status:             "active",
+			ConfidenceScore:      0.83,
+			EffectivenessScore:   0.68,
+			Status:               "active",
 		})
 	}
 
@@ -167,17 +167,17 @@ func (c *LLMClient) SynthesizeReplayAndEvolution(ctx context.Context, in ReplayS
 		counterfactuals = append(counterfactuals, fmt.Sprintf("回放反事实推演：若将最小开仓置信度由 %.2f 提升至 %.2f，可过滤低质量边缘信号并降低回撤约 18%%", curConf, newConf))
 		promptPatches = append(promptPatches, fmt.Sprintf("提高边缘行情过滤标准，最小置信度门槛提升至 %.2f。", newConf))
 		newMemories = append(newMemories, models.LearningMemory{
-			Category:           "entry_timing",
-			Exchange:           exLabel,
-			Symbol:             primarySym,
-			MarketRegime:       "ranging",
-			StrategyType:       strategyTypeOrAll(in.Strategy),
-			Title:              fmt.Sprintf("回放提炼：收紧开仓置信度至 %.2f 过滤假突破", newConf),
-			RuleContent:        fmt.Sprintf("周期复盘发现低置信度信号贡献了主要亏损与MAE（%.2f%%）；自动上调开仓置信度门槛至 %.2f 并优化ATR止损缓冲至 %.2fx。", avgMAE, newConf, newSL),
+			Category:             "entry_timing",
+			Exchange:             exLabel,
+			Symbol:               primarySym,
+			MarketRegime:         "ranging",
+			StrategyType:         strategyTypeOrAll(in.Strategy),
+			Title:                fmt.Sprintf("回放提炼：收紧开仓置信度至 %.2f 过滤假突破", newConf),
+			RuleContent:          fmt.Sprintf("周期复盘发现低置信度信号贡献了主要亏损与MAE（%.2f%%）；自动上调开仓置信度门槛至 %.2f 并优化ATR止损缓冲至 %.2fx。", avgMAE, newConf, newSL),
 			ActionableAdjustment: map[string]any{"confidence_penalty_breakout": -0.06, "atr_sl_multiplier": newSL},
-			ConfidenceScore:    0.81,
-			EffectivenessScore: 0.66,
-			Status:             "active",
+			ConfidenceScore:      0.81,
+			EffectivenessScore:   0.66,
+			Status:               "active",
 		})
 	}
 
@@ -190,17 +190,17 @@ func (c *LLMClient) SynthesizeReplayAndEvolution(ctx context.Context, in ReplayS
 		counterfactuals = append(counterfactuals, fmt.Sprintf("回放反事实推演：顺趋势共振信号的盈亏比达 2.4，将趋势因子权重微调至 %.2f 可进一步提升夏普比率", newWeight))
 		promptPatches = append(promptPatches, fmt.Sprintf("顺势共振行情验证有效，趋势状态权重上调至 %.2f。", newWeight))
 		newMemories = append(newMemories, models.LearningMemory{
-			Category:           "regime_adaptation",
-			Exchange:           exLabel,
-			Symbol:             primarySym,
-			MarketRegime:       "trending_up",
-			StrategyType:       strategyTypeOrAll(in.Strategy),
-			Title:              fmt.Sprintf("回放强化：高胜率顺势模板确认（胜率 %.1f%%）", winRate),
-			RuleContent:        fmt.Sprintf("最近 %d 笔仓位复盘净盈利 $%.2f（胜率 %.1f%%，平均MFE %.2f%%），验证EMA+MACD顺势入场有效，增强顺势信号权重。", cnt, netPnL, winRate, avgMFE),
+			Category:             "regime_adaptation",
+			Exchange:             exLabel,
+			Symbol:               primarySym,
+			MarketRegime:         "trending_up",
+			StrategyType:         strategyTypeOrAll(in.Strategy),
+			Title:                fmt.Sprintf("回放强化：高胜率顺势模板确认（胜率 %.1f%%）", winRate),
+			RuleContent:          fmt.Sprintf("最近 %d 笔仓位复盘净盈利 $%.2f（胜率 %.1f%%，平均MFE %.2f%%），验证EMA+MACD顺势入场有效，增强顺势信号权重。", cnt, netPnL, winRate, avgMFE),
 			ActionableAdjustment: map[string]any{"confidence_boost_pullback": 0.05},
-			ConfidenceScore:    0.87,
-			EffectivenessScore: 0.78,
-			Status:             "high_priority",
+			ConfidenceScore:      0.87,
+			EffectivenessScore:   0.78,
+			Status:               "high_priority",
 		})
 	}
 

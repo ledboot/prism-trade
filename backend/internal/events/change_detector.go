@@ -13,13 +13,13 @@ import (
 // ChangeTrigger represents a concrete, non-idle data or market-session event
 // that warrants immediately waking up the Macro / Earnings AI engine.
 type ChangeTrigger struct {
-	Key       string    `json:"key"`
-	Source    string    `json:"source"`    // "earnings_diff" | "macro_diff" | "rth_open"
-	Title     string    `json:"title"`
-	Summary   string    `json:"summary"`
-	Symbols   []string  `json:"symbols"`
-	Sentiment string    `json:"sentiment"` // "bullish" | "bearish" | "neutral"
-	Urgency   string    `json:"urgency"`   // "critical" | "high"
+	Key        string    `json:"key"`
+	Source     string    `json:"source"` // "earnings_diff" | "macro_diff" | "rth_open"
+	Title      string    `json:"title"`
+	Summary    string    `json:"summary"`
+	Symbols    []string  `json:"symbols"`
+	Sentiment  string    `json:"sentiment"` // "bullish" | "bearish" | "neutral"
+	Urgency    string    `json:"urgency"`   // "critical" | "high"
 	DetectedAt time.Time `json:"detected_at"`
 }
 

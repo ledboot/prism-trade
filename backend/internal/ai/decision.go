@@ -28,14 +28,14 @@ type DecisionInput struct {
 }
 
 type llmDecisionSchema struct {
-	Action      string   `json:"action"`
-	Confidence  float64  `json:"confidence"`
-	Leverage    float64  `json:"leverage"`
-	SizePct     float64  `json:"size_pct"`
-	StopLoss    float64  `json:"stop_loss"`
-	TakeProfit  float64  `json:"take_profit"`
-	Reasoning   string   `json:"reasoning"`
-	Signals     []string `json:"signals"`
+	Action     string   `json:"action"`
+	Confidence float64  `json:"confidence"`
+	Leverage   float64  `json:"leverage"`
+	SizePct    float64  `json:"size_pct"`
+	StopLoss   float64  `json:"stop_loss"`
+	TakeProfit float64  `json:"take_profit"`
+	Reasoning  string   `json:"reasoning"`
+	Signals    []string `json:"signals"`
 }
 
 func (c *LLMClient) GenerateDecision(ctx context.Context, in DecisionInput) models.AIDecision {

@@ -701,10 +701,10 @@ func fetchGateFuturesOrderBook(ctx context.Context, client *http.Client, symbol 
 			defer tkResp.Body.Close()
 			if tkResp.StatusCode == http.StatusOK {
 				var tkData []struct {
-					FundingRate     string `json:"funding_rate"`
-					FundingRateInd  string `json:"funding_rate_indicative"`
-					IndexPrice      string `json:"index_price"`
-					MarkPrice       string `json:"mark_price"`
+					FundingRate    string `json:"funding_rate"`
+					FundingRateInd string `json:"funding_rate_indicative"`
+					IndexPrice     string `json:"index_price"`
+					MarkPrice      string `json:"mark_price"`
 				}
 				if json.NewDecoder(tkResp.Body).Decode(&tkData) == nil && len(tkData) > 0 {
 					frStr := tkData[0].FundingRate

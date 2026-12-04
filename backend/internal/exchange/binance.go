@@ -25,9 +25,9 @@ func NewBinanceAdapter() *BinanceAdapter {
 	return &BinanceAdapter{client: newHTTPClient()}
 }
 
-func (b *BinanceAdapter) Name() string               { return "binance" }
-func (b *BinanceAdapter) DisplayName() string        { return "Binance" }
-func (b *BinanceAdapter) SupportsPassphrase() bool   { return false }
+func (b *BinanceAdapter) Name() string             { return "binance" }
+func (b *BinanceAdapter) DisplayName() string      { return "Binance" }
+func (b *BinanceAdapter) SupportsPassphrase() bool { return false }
 
 func (b *BinanceAdapter) SignQuery(query, secret string) string {
 	mac := hmac.New(sha256.New, []byte(secret))

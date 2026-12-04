@@ -15,9 +15,12 @@ HEALTH=$(curl -fsS "${API}/health")
 echo "    Health: ${HEALTH}"
 
 echo "==> [2/10] Authenticating admin operator..."
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-prism2026!}"
+LOGIN_PAYLOAD=$(ADMIN_USERNAME="${ADMIN_USERNAME}" ADMIN_PASSWORD="${ADMIN_PASSWORD}" python3 -c 'import json, os; print(json.dumps({"username": os.environ["ADMIN_USERNAME"], "password": os.environ["ADMIN_PASSWORD"]}))')
 LOGIN_RESP=$(curl -fsS -X POST "${API}/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"prism2026!"}')
+  -d "${LOGIN_PAYLOAD}")
 TOKEN=$(python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' <<< "${LOGIN_RESP}")
 AUTH_HEADER="Authorization: Bearer ${TOKEN}"
 echo "    JWT acquired (${#TOKEN} chars)"
@@ -236,7 +239,7 @@ assert "BTC/USDT" in boosts and boosts["BTC/USDT"] > 1.0, f"expected HFT spread 
 
 WH_RES=$(curl -fsS -X POST "${API}/events/webhook" \
   -H "Content-Type: application/json" \
-  -H "X-Prism-Webhook-Token: prism-free-webhook-2026" \
+  -H "X-Prism-Webhook-Token: ${EVENT_WEBHOOK_TOKEN:-prism-free-webhook-2026}" \
   -d "{\"catalyst_id\":\"${CAT_ID}\",\"title\":\"E2E Webhook: US Core CPI prints 2.5% vs 2.9% expected\",\"symbol\":\"BTC/USDT\",\"actual\":\"2.5%\",\"forecast\":\"2.9%\",\"source\":\"e2e_webhook\"}")
 python3 -c '
 import sys, json

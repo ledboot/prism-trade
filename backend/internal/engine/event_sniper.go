@@ -633,10 +633,10 @@ func (c *Coordinator) HandleInboundWebhook(ctx context.Context, payload WebhookP
 		}
 		_ = c.Repo.UpdateLiveNewsExecution(ctx, newsEv.ID, &targetCatID, true, trigRes.ExecutedCount)
 		return map[string]any{
-			"status":          "catalyst_triggered",
-			"news_event":      newsEv,
-			"trigger_result":  trigRes,
-			"executed_count":  trigRes.ExecutedCount,
+			"status":         "catalyst_triggered",
+			"news_event":     newsEv,
+			"trigger_result": trigRes,
+			"executed_count": trigRes.ExecutedCount,
 		}, nil
 	}
 

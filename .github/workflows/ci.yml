@@ -1,0 +1,213 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Go 1.26 + PostgreSQL 16)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: prism
+          POSTGRES_PASSWORD: prism_ci_secret
+          POSTGRES_DB: prism_trade_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U prism -d prism_trade_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://prism:prism_ci_secret@127.0.0.1:5432/prism_trade_test?sslmode=disable
+      TZ: Asia/Shanghai
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Verify Go formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::The following Go files are not formatted:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Verify go.mod tidiness
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit tests (with race detector)
+        run: go test -race -count=1 ./...
+
+      - name: Build server binary
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/prism-server ./cmd/server
+
+      - name: Run PostgreSQL 16 migration & API smoke test
+        env:
+          BACKEND_PORT: "18080"
+          JWT_SECRET: ci-jwt-secret
+          MASTER_ENCRYPTION_KEY: ci-master-key
+          ADMIN_USERNAME: admin
+          ADMIN_PASSWORD: prism_ci_pass!
+          SEED_DEMO_DATA: "true"
+        run: |
+          ./bin/prism-server >/tmp/prism-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18080/api/v1/health >/dev/null 2>&1; then
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat /tmp/prism-server.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:18080/api/v1/health
+          LOGIN_RESP=$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/auth/login \
+            -H "Content-Type: application/json" \
+            -d '{"username":"admin","password":"prism_ci_pass!"}')
+          TOKEN=$(python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' <<< "${LOGIN_RESP}")
+          curl -fsS http://127.0.0.1:18080/api/v1/overview \
+            -H "Authorization: Bearer ${TOKEN}" | python3 -c '
+          import sys, json
+          d = json.load(sys.stdin)
+          assert "total_equity_usd" in d and len(d["exchange_breakdown"]) == 6, d
+          print("CI smoke overview OK:", d["total_equity_usd"])
+          '
+
+  frontend:
+    name: Frontend (Next.js 15 + TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      npm_config_registry: https://registry.npmjs.org
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build Next.js standalone bundle
+        run: npm run build
+
+      - name: Validate helper scripts
+        working-directory: .
+        run: |
+          python3 -m py_compile scripts/agy_bridge.py scripts/agy_strategy_trainer.py
+          bash -n scripts/verify_e2e.sh
+
+  docker:
+    name: Docker Images (GHCR ledboot/prism-trade)
+    needs:
+      - backend
+      - frontend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: backend
+            context: ./backend
+            image: ghcr.io/ledboot/prism-trade-backend
+          - component: frontend
+            context: ./frontend
+            image: ghcr.io/ledboot/prism-trade-frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (${{ matrix.component }})
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ matrix.image }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+
+      - name: Build & push ${{ matrix.component }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GOPROXY=https://proxy.golang.org,direct
+            NPM_REGISTRY=https://registry.npmjs.org
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
